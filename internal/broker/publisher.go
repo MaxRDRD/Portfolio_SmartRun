@@ -5,6 +5,17 @@ import (
 	"time"
 )
 
+// Константы очередей брокера сообщений
+const (
+	QueueMetricsRecalculation = "metrics_recalculation"
+	QueuePasswordReset        = "password_reset"
+	QueueAICoachGenerate      = "ai_coach_generate"
+
+	EventTypeMetricsRecalculation = "metrics.recalculate"
+	EventTypePasswordReset        = "password.reset"
+	EventTypeAICoachGenerate      = "ai_coach.generate"
+)
+
 // MetricsRecalculationEvent структура события для перерасчета ежедневных метрик
 type MetricsRecalculationEvent struct {
 	UserID int64     `json:"user_id"`

@@ -80,9 +80,8 @@ func run(ctx context.Context, log *slog.Logger, cfg *config.Config) error {
 	passwResetRepo := postgres.NewPasswordResetRepository(pool)
 	emailService, err := service.NewEmailService(authCfg.Email)
 	if err != nil {
-		log.Error("failed to create email service", "error", err,
-			"stack", string(debug.Stack()))
-		return err
+		log.Warn("smtp email service unavailable, fallback to log email service (dev mode)", "error", err)
+		emailService = service.NewLogEmailService()
 	}
 
 	rabbitURL := cfg.RabbitMQ.URL

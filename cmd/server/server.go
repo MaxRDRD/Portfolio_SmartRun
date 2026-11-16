@@ -66,6 +66,14 @@ func NewServer(userHandler *myhttp.UserHandler,
 
 	auth := authmiddleware.NewAuthMiddleware(jwtSecret)
 
+	// Healthcheck endpoint
+	healthHandler := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"status":"ok","timestamp":"` + time.Now().UTC().Format(time.RFC3339) + `"}`))
+	}
+	r.Get("/health", healthHandler)
+
 	// Serve existing frontend static files from ui/static.
 	staticFS := http.FileServer(http.Dir("ui/static"))
 	r.Handle("/static/*", http.StripPrefix("/static/", staticFS))
@@ -102,6 +110,7 @@ func NewServer(userHandler *myhttp.UserHandler,
 	r.Get("/about", serveFrontendIndex)
 
 	r.Route("/api", func(r chi.Router) {
+		r.Get("/health", healthHandler)
 
 		r.With(authLimiter).Post("/register", userHandler.Register)
 		r.With(loginLimiter).Post("/login", http.HandlerFunc(userHandler.Login).ServeHTTP)

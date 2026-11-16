@@ -133,23 +133,22 @@ func (s *workoutService) Create(ctx context.Context, userID int64, req dto.Creat
 			return fmt.Errorf("Create: %w", err)
 		}
 
+		if !workout.IsAnomalous {
+			if err := s.publisher.PublishMetricsRecalculation(txCtx, broker.MetricsRecalculationEvent{
+				UserID: userID,
+				Date:   workout.Date,
+			}); err != nil {
+				logger.FromContext(ctx).Warn("workouts/create: failed to publish metrics recalculation event", "error", err)
+				return err
+			}
+		}
+
 		return nil
 	})
 
 	if err != nil {
 		return nil, fmt.Errorf("Create: %w", err)
 	}
-
-	// Пересчет daily metrics публикуется в очередь событий
-	// context.WithoutCancel позволяет завершить публикацию при отмене запроса
-	if !workout.IsAnomalous {
-		if pubErr := s.publisher.PublishMetricsRecalculation(context.WithoutCancel(ctx), broker.MetricsRecalculationEvent{UserID: userID, Date: workout.Date}); pubErr != nil {
-			logger.FromContext(ctx).Warn("workouts/create: failed to publish metrics recalculation event", "error", pubErr)
-		}
-	} else {
-		logger.FromContext(ctx).Info("workouts/create: skipped metrics recalculation due to anomalous workout", "workout_id", workout.ID)
-	}
-
 	return workout, nil
 }
 
@@ -187,15 +186,13 @@ func (s *workoutService) Delete(ctx context.Context, id, userID int64) error {
 			return fmt.Errorf("Delete: %w", err)
 		}
 
+		if pubErr := s.publisher.PublishMetricsRecalculation(txCtx, broker.MetricsRecalculationEvent{UserID: userID, Date: deleteDate}); pubErr != nil {
+			logger.FromContext(ctx).Warn("workouts/delete: failed to publish metrics recalculation event", "error", pubErr)
+		}
+
 		return nil
 	})
 
-	if err == nil {
-		// context.WithoutCancel позволяет завершить публикацию при отмене запроса
-		if pubErr := s.publisher.PublishMetricsRecalculation(context.WithoutCancel(ctx), broker.MetricsRecalculationEvent{UserID: userID, Date: deleteDate}); pubErr != nil {
-			logger.FromContext(ctx).Warn("workouts/delete: failed to publish metrics recalculation event", "error", pubErr)
-		}
-	}
 	if err != nil {
 		return fmt.Errorf("Delete: %w", err)
 	}
@@ -266,27 +263,25 @@ func (s *workoutService) Update(ctx context.Context, userID, id int64, req dto.U
 		}
 		updatedWorkout = workout
 
+		// Пересчитать daily metrics для дня изменённой тренировки
+		if !updatedWorkout.IsAnomalous {
+			if pubErr := s.publisher.PublishMetricsRecalculation(txCtx, broker.MetricsRecalculationEvent{UserID: userID, Date: workout.Date}); pubErr != nil {
+				logger.FromContext(ctx).Warn("workouts/update: failed to publish metrics recalculation event", "error", pubErr)
+			}
+		}
+
+		// Если дата изменилась, пересчитать и старый день
+		if oldDate != workout.Date {
+			if pubErr := s.publisher.PublishMetricsRecalculation(txCtx, broker.MetricsRecalculationEvent{UserID: userID, Date: oldDate}); pubErr != nil {
+				logger.FromContext(ctx).Warn("workouts/update: failed to publish metrics recalculation event for old date", "error", pubErr)
+			}
+		}
+
 		return nil
 	})
 
 	if err != nil {
 		return nil, fmt.Errorf("Update: %w", err)
-	}
-
-	// Пересчитать daily metrics для дня изменённой тренировки
-	if !updatedWorkout.IsAnomalous {
-		// context.WithoutCancel позволяет завершить публикацию при отмене запроса
-		if pubErr := s.publisher.PublishMetricsRecalculation(context.WithoutCancel(ctx), broker.MetricsRecalculationEvent{UserID: userID, Date: workout.Date}); pubErr != nil {
-			logger.FromContext(ctx).Warn("workouts/update: failed to publish metrics recalculation event", "error", pubErr)
-		}
-	}
-
-	// Если дата изменилась, пересчитать и старый день
-	if oldDate != workout.Date {
-		// context.WithoutCancel позволяет завершить публикацию при отмене запроса
-		if pubErr := s.publisher.PublishMetricsRecalculation(context.WithoutCancel(ctx), broker.MetricsRecalculationEvent{UserID: userID, Date: oldDate}); pubErr != nil {
-			logger.FromContext(ctx).Warn("workouts/update: failed to publish metrics recalculation event for old date", "error", pubErr)
-		}
 	}
 
 	return updatedWorkout, nil
@@ -321,7 +316,7 @@ func (s *workoutService) UploadFit(ctx context.Context, userID int64, fileData [
 		return nil, errors.New("date must be on or after 1970-01-01")
 	}
 	var workout *model.Workouts
-	err = s.txManager.WithTransaction(ctx, func(ctx context.Context) error {
+	err = s.txManager.WithTransaction(ctx, func(txCtx context.Context) error {
 		workout = &model.Workouts{
 			UserID:                  userID,
 			Date:                    activityData.StartTime,
@@ -357,9 +352,25 @@ func (s *workoutService) UploadFit(ctx context.Context, userID int64, fileData [
 			workout.AnomalyReason = &reason
 		}
 
-		err = s.workoutRepo.Create(ctx, workout)
+		err = s.workoutRepo.Create(txCtx, workout)
 		if err != nil {
 			return fmt.Errorf("UploadFit: %w", err)
+		}
+		if workout.ID <= 0 {
+			return fmt.Errorf("workout was not persisted")
+		}
+
+		// Пересчет daily metrics публикуется в очередь событий
+		if !workout.IsAnomalous {
+			if pubErr := s.publisher.PublishMetricsRecalculation(txCtx, broker.MetricsRecalculationEvent{UserID: userID, Date: workout.Date}); pubErr != nil {
+				logger.FromContext(ctx).Warn("workouts/upload-fit: failed to publish metrics recalculation event",
+					"user_id", userID,
+					"workout_id", workout.ID,
+					"error", pubErr,
+				)
+			}
+		} else {
+			logger.FromContext(ctx).Info("workouts/upload-fit: skipped metrics recalculation due to anomalous workout", "workout_id", workout.ID)
 		}
 
 		return nil
@@ -367,23 +378,7 @@ func (s *workoutService) UploadFit(ctx context.Context, userID int64, fileData [
 	if err != nil {
 		return nil, fmt.Errorf("upload FIT: %w", err)
 	}
-	if workout == nil || workout.ID <= 0 {
-		return nil, fmt.Errorf("upload FIT: workout was not persisted")
-	}
 
-	// Пересчет daily metrics публикуется в очередь событий
-	if !workout.IsAnomalous {
-		// context.WithoutCancel позволяет завершить публикацию при отмене запроса
-		if pubErr := s.publisher.PublishMetricsRecalculation(context.WithoutCancel(ctx), broker.MetricsRecalculationEvent{UserID: userID, Date: workout.Date}); pubErr != nil {
-			logger.FromContext(ctx).Warn("workouts/upload-fit: failed to publish metrics recalculation event",
-				"user_id", userID,
-				"workout_id", workout.ID,
-				"error", pubErr,
-			)
-		}
-	} else {
-		logger.FromContext(ctx).Info("workouts/upload-fit: skipped metrics recalculation due to anomalous workout", "workout_id", workout.ID)
-	}
 	return workout, nil
 }
 

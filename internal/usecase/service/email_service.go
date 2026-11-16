@@ -68,6 +68,10 @@ func NewEmailService(cfg config.EmailConfig) (EmailService, error) {
 
 type logEmailService struct{}
 
+func NewLogEmailService() EmailService {
+	return &logEmailService{}
+}
+
 func (s *logEmailService) SendPasswordResetEmail(ctx context.Context, to string, resetLink string, userName string) error {
 	log.Printf("[DEV] password reset email to=%s name=%s link=%s", to, userName, resetLink)
 	return nil

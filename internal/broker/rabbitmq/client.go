@@ -11,9 +11,9 @@ import (
 )
 
 const (
-	MetricsQueue       = "metrics_recalculation"
-	PasswordResetQueue = "password_reset"
-	AICoachQueue       = "ai_coach_generate"
+	MetricsQueue       = broker.QueueMetricsRecalculation
+	PasswordResetQueue = broker.QueuePasswordReset
+	AICoachQueue       = broker.QueueAICoachGenerate
 )
 
 // RabbitMQPublisher структура для публикации сообщений в RabbitMQ

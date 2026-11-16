@@ -58,9 +58,30 @@ func NewLogger(cfg config.LoggerConfig) (*slog.Logger, func() error) {
 	return slog.New(handler), closer
 }
 
+func findProjectRoot() string {
+	dir, err := os.Getwd()
+	if err != nil {
+		return "."
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return "."
+}
+
 func getLogFile(filePath string) *os.File {
 	if filePath == "" {
 		filePath = "logs/app.log"
+	}
+	if !filepath.IsAbs(filePath) {
+		filePath = filepath.Join(findProjectRoot(), filePath)
 	}
 	dir := filepath.Dir(filePath)
 	if dir != "" && dir != "." {

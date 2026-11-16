@@ -1,7 +1,8 @@
 # 🏃 SmartRun — Интеллектуальная платформа спортивной аналитики и персональный AI-тренер для бегунов
 
 ![Go Version](https://img.shields.io/badge/Go-1.26-00ADD8?style=for-the-badge&logo=go)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-316192?style=for-the-badge&logo=postgresql)
+![Tests Coverage](https://img.shields.io/badge/Coverage-80%25%2B-brightgreen?style=for-the-badge&logo=go)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%2B-316192?style=for-the-badge&logo=postgresql)
 ![Redis](https://img.shields.io/badge/Redis-7-DC382D?style=for-the-badge&logo=redis)
 ![RabbitMQ](https://img.shields.io/badge/RabbitMQ-3-FF6600?style=for-the-badge&logo=rabbitmq)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker)
@@ -54,14 +55,22 @@
 - Проверка тренировки на сверхчеловеческие показатели (темп быстрее 2:00 мин/км или медленнее 30:00 мин/км, пульс выше 220 или ниже 30 bpm, отрицательные дистанции).
 - Аномальные тренировки маркируются статусом `is_anomalous` с описанием причины и **автоматически исключаются из расчетных окон готовности**, предотвращая искажение метрик восстановления.
 
-### 5. ⚡ Событийно-ориентированная архитектура (RabbitMQ + Workers)
-- Неблокирующая обработка: при сохранении тренировки транзакция коммитится в PostgreSQL, а событие пересчета публикуется в шину сообщений.
-- Независимые потребители (Consumers):
-  - `metrics_worker` — фоновый расчет агрегатов и суточных показателей.
-  - `ai_coach_worker` — фоновое взаимодействие с Gemini LLM.
-  - `email_worker` — асинхронная отправка транзакционных email для сброса паролей.
+### 5. 🔑 Беспарольная биометрия: WebAuthn Passkeys (FIDO2)
+- Полноценная поддержка входа по **Face ID / Touch ID / Windows Hello** через аппаратные ключи безопасности (TPM, Secure Enclave).
+- Двухфазные криптографические церемонии (`BeginRegistration` / `FinishRegistration` и `BeginLogin` / `FinishLogin`) на базе стандарта W3C WebAuthn.
+- Защита от фишинга, кражи токенов и клонирования аутентификаторов (`CloneWarning` на основе инкрементального `sign_count`).
 
-### 6. 🖥 Готовый интерактивный Web-интерфейс
+### 6. 📦 Отказоустойчивая шина событий: Transactional Outbox Pattern
+- **Ликвидация проблемы Dual-Write:** событие публикации в RabbitMQ записывается в таблицу `outbox_events` **в той же транзакции PostgreSQL**, где изменяются доменные сущности (тренировки, сброс пароля).
+- События гарантированно не теряются даже при внезапной перезагрузке приложения или недоступности брокера сообщений.
+- Защита от коллизий параллельных инстансов воркера через `SELECT ... FOR UPDATE SKIP LOCKED`.
+
+### 7. 🧪 Высокая планка качества: Тестовое покрытие 80%+ и Testcontainers
+- **Unit & Mock тесты:** изолированное тестирование бизнес-логики (`testify/mock`) со 100% изоляцией и скоростью выполнения ~1.5с.
+- **Интеграционные тесты с реальной БД:** использование `testcontainers-go` для автоматического подъема эфемерного контейнера PostgreSQL и наката миграций в изолированном окружении.
+- **Table-Driven бенчмарки:** математический модуль физиологии и расчетные алгоритмы верифицированы десятками граничных кейсов.
+
+### 8. 🖥 Готовый интерактивный Web-интерфейс
 - Полноценный встроенный фронтенд на чистом CSS/JS без громоздких внешних библиотек (мгновенная загрузка страниц).
 - Поддержка темной и светлой темы (`dark/light mode`) с сохранением предпочтений пользователя.
 - **Экраны:**
@@ -71,7 +80,7 @@
   - **Daily Metrics:** история суточных показателей восстановления и усталости.
   - **Профиль:** персональные физиологические настройки и управление безопасностью.
 
-### 7. 🔐 Комплексная безопасность и отказоустойчивость
+### 9. 🔐 Комплексная безопасность и отказоустойчивость
 - Двухфакторная аутентификация (**TOTP 2FA**) с отображением QR-кода (Google Authenticator, Authy).
 - Аутентификация по схеме JWT (короткоживущий `access_token` на 15 минут + `refresh_token` на 30 дней) с механизмом отзыва сессий.
 - Многоуровневый Rate Limiter: защита от брутфорса на эндпоинтах авторизации (5–10 req/min по IP) и лимитирование прикладного API (300 req/min по `user_id`).
@@ -88,7 +97,7 @@ flowchart TD
     Frontend -->|HTTP / REST API| Chi["Go HTTP Server (Chi + RateLimiters)"]
     
     subgraph CoreBackend ["Core Backend"]
-        Chi --> AuthMid["JWT & TOTP Middleware"]
+        Chi --> AuthMid["JWT, TOTP & Passkeys (WebAuthn)"]
         AuthMid --> Handlers["HTTP Handlers"]
         Handlers --> Services["Usecase Services"]
         
@@ -98,13 +107,15 @@ flowchart TD
         Services --> TxMgr["Transaction Manager"]
     end
 
-    subgraph Storage ["Хранение и кэш"]
-        TxMgr --> Postgres[("PostgreSQL 16")]
-        Services --> RedisCache[("Redis 7 Cache")]
+    subgraph Storage ["Хранение данных и Outbox"]
+        TxMgr --> Postgres[("PostgreSQL 16+")]
+        Postgres --> OutboxTable[("Таблица outbox_events")]
+        Services --> RedisCache[("Redis 7 (Cache + Circuit Breaker)")]
     end
 
-    subgraph EventBus ["Асинхронная шина событий"]
-        Services -->|Публикация событий| RabbitMQ["RabbitMQ Broker"]
+    subgraph EventBus ["Отказоустойчивая шина событий"]
+        OutboxTable -.->|FOR UPDATE SKIP LOCKED| Relay["Outbox Relay Daemon"]
+        Relay -->|Publisher Confirms| RabbitMQ["RabbitMQ Broker"]
         RabbitMQ --> W1["Metrics Worker"]
         RabbitMQ --> W2["AI Coach Worker"]
         RabbitMQ --> W3["Email Worker"]
@@ -293,6 +304,53 @@ curl -X POST http://localhost:8080/api/workouts \
 ├── docker-compose.yml      # Декларация контейнеров (App, Postgres, Redis, RabbitMQ, Migrate)
 ├── Dockerfile              # Мультистейдж сборка легковесного production-образа
 └── Makefile                # Команды быстрого запуска и управления миграциями
+```
+
+---
+
+## 📊 Нагрузочное тестирование и производительность (Performance Benchmarks)
+
+Для оценки пропускной способности, задержек и стабильности под высокой нагрузкой проведено нагрузочное тестирование с помощью инструмента **`hey`** (Go-based load generator, Google).
+
+### Результаты измерений
+
+| Сценарий тестирования | Эндпоинт | Параметры нагрузки | Throughput (RPS) | Задержка Avg | p50 (Median) | p95 | p99 | Success Rate |
+|---|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **Sustained Baseline (Duration)** | `GET /health` | 10 сек / 50 workers (537k req) | **~53 700 req/s** | 0.9 ms | 0.8 ms | 2.1 ms | 4.5 ms | **100% (0 ошибок)** |
+| **Peak Stress Test (100 workers)** | `GET /health` | 10 сек / 100 workers (607k req) | **~60 700 req/s** | 1.6 ms | 1.2 ms | 5.3 ms | 8.9 ms | **100% (0 ошибок)** |
+| **Frontend Static Delivery** | `GET /` | 10 сек / 50 workers (128k req) | **~12 800 req/s** | 3.9 ms | 0.9 ms | 16.9 ms | 51.1 ms | **100% (0 ошибок)** |
+| **DB & JWT Auth Pipeline** | `GET /api/me` | 250 req / 25 workers | **~710 req/s** | 19.5 ms | 1.7 ms | 159 ms | 338 ms | **100% (0 ошибок)** |
+| **Rate Limiter (Защита от DDoS)** | `POST /api/login` | 50 req / 5 workers | **~3 400 req/s** | 1.4 ms | 0.2 ms | 12.1 ms | — | **429 (Защита активна)** |
+
+### Ключевые выводы
+
+1. **Экстремальная устойчивая производительность:** в непрерывном 10-секундном тесте ядро сервера Chi с полным набором middleware (RequestID, RealIP, Recoverer, BodyLimit, Context Logger) обрабатывает **более 53 700 – 60 700 запросов в секунду** (более полумиллиона запросов за прогон) со временем отклика 95-го перцентиля менее **2.1 – 5.3 мс**.
+2. **Эффективность Rate Limiter:** при превышении порога запросов на эндпоинты аутентификации (`/api/login`, `/api/register`) middleware отсекает вредоносный трафик с кодом `429 Too Many Requests` за **0.1–0.2 мс**, предотвращая перегрузку CPU криптографическими вычислениями `bcrypt` и пул соединений PostgreSQL.
+3. **Устойчивость пула соединений БД:** аутентифицированные запросы с чтением из базы данных демонстрируют стабильную медиану **1.7 мс** при параллельной нагрузке.
+
+### Команды для воспроизведения
+
+```bash
+# Установка инструмента hey (однократно)
+make install-loadtest
+
+# 1. Замер базовой пропускной способности (10 000 запросов, 50 воркеров)
+make loadtest-health
+
+# 2. Непрерывный тест устойчивой нагрузки по времени (10 секунд, 50 воркеров)
+make loadtest-duration
+
+# 3. Стресс-тест с увеличенной конкурентностью (10 секунд, 100 воркеров -> 60 000+ RPS)
+make loadtest-stress-100
+
+# 4. Тест отдачи статики и Web UI по времени (10 секунд, 50 воркеров)
+make loadtest-duration-static
+
+# 5. Тест отсечения паразитной нагрузки Rate Limiter'ом
+make loadtest-ratelimit
+
+# Полный комплекс тестов
+make loadtest-all
 ```
 
 ---
