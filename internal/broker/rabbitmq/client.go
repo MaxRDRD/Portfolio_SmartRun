@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"strconv"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 )
@@ -88,20 +89,27 @@ func (p *Publisher) Close() error {
 	return nil
 }
 
-// publish отправляет сообщение в указанную очередь
-func (p *Publisher) publish(ctx context.Context, queueName string, body []byte) error {
+// PublishRaw отправляет сырое сообщение в указанный exchange и routing key
+func (p *Publisher) PublishRaw(ctx context.Context, exchange, routingKey string, eventID int64, body []byte) error {
 	return p.ch.PublishWithContext(
 		ctx,
-		"",        // exchange
-		queueName, // routing key
-		false,     // mandatory
-		false,     // immediate
+		exchange,
+		routingKey,
+		false, // mandatory
+		false, // immediate
 		amqp.Publishing{
 			ContentType:  "application/json",
+			MessageId:    strconv.FormatInt(eventID, 10),
+			Headers:      amqp.Table{"event_id": eventID},
 			DeliveryMode: amqp.Persistent,
 			Body:         body,
 		},
 	)
+}
+
+// publish отправляет сообщение в указанную очередь через default exchange
+func (p *Publisher) publish(ctx context.Context, queueName string, body []byte) error {
+	return p.PublishRaw(ctx, "", queueName, -1, body)
 }
 
 // PublishMetricsRecalculation публикует событие перерасчета метрик

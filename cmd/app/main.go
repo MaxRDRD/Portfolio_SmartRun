@@ -22,6 +22,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
+	"sync"
 	"syscall"
 	"time"
 
@@ -84,14 +85,29 @@ func run(ctx context.Context, log *slog.Logger, cfg *config.Config) error {
 		emailService = service.NewLogEmailService()
 	}
 
+	outboxRepo := postgres.NewOutboxEventRepository(pool)
+	publisher := broker.NewOutboxPublisher(outboxRepo)
+
 	rabbitURL := cfg.RabbitMQ.URL
-	var publisher broker.Publisher = broker.NewNoopPublisher()
+	var outboxRelay *worker.OutboxRelay
 	if rabbitPublisher, rabbitErr := rabbitmq.NewPublisher(rabbitURL); rabbitErr != nil {
-		log.Warn("rabbitmq publisher unavailable, fallback to noop publisher (async events disabled)", "error", rabbitErr)
+		log.Warn("rabbitmq publisher unavailable, outbox relay will not publish events to rabbitmq", "error", rabbitErr)
 	} else {
-		publisher = rabbitPublisher
 		defer rabbitPublisher.Close()
 		log.Info("rabbitmq publisher initialized")
+		outboxRelay = worker.NewOutboxRelay(outboxRepo, rabbitPublisher, 50, 500*time.Millisecond, log)
+	}
+
+	var workerWg sync.WaitGroup
+	relayCtx, cancelRelay := context.WithCancel(ctx)
+	defer func() {
+		cancelRelay()
+		workerWg.Wait()
+	}()
+
+	if outboxRelay != nil {
+		outboxRelay.Start(relayCtx, &workerWg)
+		log.Info("outbox relay background worker started")
 	}
 
 	passkeyRepo := postgres.NewPasskeyRepository(pool)
@@ -122,18 +138,20 @@ func run(ctx context.Context, log *slog.Logger, cfg *config.Config) error {
 	passkeyService := service.NewPasskeyService(userRepo, passkeyRepo, sessionRepo, totpRepo, txManager, cacheStore, webAuthn, authCfg)
 	passkeyHandler := myhttp.NewPasskeyHandler(passkeyService)
 
+	processedEventRepo := postgres.NewProcessedEventRepository(pool)
+
 	if workerPool, poolErr := worker.NewWorkerPool(rabbitURL); poolErr != nil {
 		log.Warn("rabbitmq worker pool unavailable, background workers disabled", "error", poolErr)
 	} else {
 		defer workerPool.Close()
 
-		metricsWorker := worker.NewMetricsWorker(workoutService)
+		metricsWorker := worker.NewIdempotentWorker("metrics_worker", processedEventRepo, worker.NewMetricsWorker(workoutService), log)
 		if err = workerPool.StartConsumer(rabbitmq.MetricsQueue, metricsWorker); err != nil {
 			log.Error("failed to start metrics worker", "error", err)
 			return err
 		}
 
-		emailWorker := worker.NewEmailWorker(emailService)
+		emailWorker := worker.NewIdempotentWorker("email_worker", processedEventRepo, worker.NewEmailWorker(emailService), log)
 		if err = workerPool.StartConsumer(rabbitmq.PasswordResetQueue, emailWorker); err != nil {
 			log.Error("failed to start email worker", "error", err)
 			return err
@@ -143,7 +161,7 @@ func run(ctx context.Context, log *slog.Logger, cfg *config.Config) error {
 		if err != nil {
 			log.Warn("failed to initialize AI coach, advice generation will be disabled", "error", err)
 		} else {
-			aiCoachWorker := worker.NewAICoachWorker(aiCoach, dailyMetricsService, workoutService)
+			aiCoachWorker := worker.NewIdempotentWorker("ai_coach_worker", processedEventRepo, worker.NewAICoachWorker(aiCoach, dailyMetricsService, workoutService), log)
 			if err = workerPool.StartConsumer(rabbitmq.AICoachQueue, aiCoachWorker); err != nil {
 				log.Error("failed to start ai coach worker", "error", err)
 			}
