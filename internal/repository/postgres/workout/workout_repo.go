@@ -6,6 +6,7 @@ import (
 	"SmartRun/internal/repository"
 	"SmartRun/internal/repository/postgres"
 	"SmartRun/pkg/apperrors"
+	"SmartRun/pkg/conv"
 	"context"
 	"errors"
 	"fmt"
@@ -71,7 +72,7 @@ func (r *workoutRepository) Create(ctx context.Context, workout *model.Workouts)
 		workout.AvgStress,
 		workout.SdrrHrv,
 		workout.RmssdHrv,
-		toInt32Slice(workout.TimeInHrZone),
+		conv.IntSlice[int32](workout.TimeInHrZone),
 		workout.RecoveryTime,
 		workout.RPE,
 		workout.Feel,
@@ -242,7 +243,7 @@ func (r *workoutRepository) Update(ctx context.Context, workout *model.Workouts)
 		workout.AvgStress,
 		workout.SdrrHrv,
 		workout.RmssdHrv,
-		toInt32Slice(workout.TimeInHrZone),
+		conv.IntSlice[int32](workout.TimeInHrZone),
 		workout.RecoveryTime,
 		workout.RPE,
 		workout.Feel,

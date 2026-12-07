@@ -2,6 +2,7 @@ package calculate
 
 import (
 	"SmartRun/internal/model"
+	"SmartRun/pkg/conv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -62,7 +63,7 @@ func TestCalculateReadiness(t *testing.T) {
 func TestRollingStress(t *testing.T) {
 	sevenWorkouts := make([]model.Workouts, 7)
 	for i := 0; i < 7; i++ {
-		sevenWorkouts[i] = model.Workouts{TrainingLoad: Ptr(70.0)}
+		sevenWorkouts[i] = model.Workouts{TrainingLoad: conv.Ptr(70.0)}
 	}
 
 	tests := []struct {
@@ -120,7 +121,7 @@ func TestWorkoutStressScore(t *testing.T) {
 		{
 			name: "Готовый TrainingLoad",
 			workout: model.Workouts{
-				TrainingLoad: Ptr(75.5),
+				TrainingLoad: conv.Ptr(75.5),
 			},
 			thresholdPaceMinKm: 5.0,
 			want:               75.5,
@@ -149,7 +150,7 @@ func TestWorkoutStressScore(t *testing.T) {
 				Distance: 12.0,
 				Duration: 3600,
 				Pace:     5.0,
-				RPE:      Ptr(9),
+				RPE:      conv.Ptr(9),
 			},
 			thresholdPaceMinKm: 5.0,
 			want:               120.0,
@@ -259,17 +260,17 @@ func TestRecoveryBonusFromLatestWorkout(t *testing.T) {
 		},
 		{
 			name:     "Легкая восстановительная пробежка (RPE = 3)",
-			workouts: []model.Workouts{{RPE: Ptr(3)}},
+			workouts: []model.Workouts{{RPE: conv.Ptr(3)}},
 			want:     5.0,
 		},
 		{
 			name:     "Тяжелая изнуряющая тренировка (RPE = 9)",
-			workouts: []model.Workouts{{RPE: Ptr(9)}},
+			workouts: []model.Workouts{{RPE: conv.Ptr(9)}},
 			want:     -8.0,
 		},
 		{
 			name:     "Умеренная тренировка (RPE = 6)",
-			workouts: []model.Workouts{{RPE: Ptr(6)}},
+			workouts: []model.Workouts{{RPE: conv.Ptr(6)}},
 			want:     0.0,
 		},
 	}
@@ -297,7 +298,7 @@ func TestMultiFactorRecoveryAdjustment(t *testing.T) {
 		{
 			name: "Высокий стресс дня (-8) и отличный сон (+4)",
 			workouts: []model.Workouts{
-				{AvgStress: Ptr(80)},
+				{AvgStress: conv.Ptr(80)},
 			},
 			previousMetrics: &model.DailyMetric{
 				SleepScore: 90,
@@ -307,9 +308,9 @@ func TestMultiFactorRecoveryAdjustment(t *testing.T) {
 		{
 			name: "Высокая вариабельность сердца HRV (+3)",
 			workouts: []model.Workouts{
-				{RmssdHrv: Ptr(70)},
-				{RmssdHrv: Ptr(55)},
-				{RmssdHrv: Ptr(55)},
+				{RmssdHrv: conv.Ptr(70)},
+				{RmssdHrv: conv.Ptr(55)},
+				{RmssdHrv: conv.Ptr(55)},
 			},
 			previousMetrics: nil,
 			want:            3.0,
@@ -339,9 +340,9 @@ func TestRecentMedianHRV(t *testing.T) {
 		{
 			name: "Нечетное количество [50, 60, 70] -> медиана 60",
 			workouts: []model.Workouts{
-				{RmssdHrv: Ptr(70)},
-				{RmssdHrv: Ptr(50)},
-				{RmssdHrv: Ptr(60)},
+				{RmssdHrv: conv.Ptr(70)},
+				{RmssdHrv: conv.Ptr(50)},
+				{RmssdHrv: conv.Ptr(60)},
 			},
 			useRMSSD: true,
 			want:     60.0,
@@ -349,10 +350,10 @@ func TestRecentMedianHRV(t *testing.T) {
 		{
 			name: "Четное количество [40, 50, 60, 70] -> медиана 55",
 			workouts: []model.Workouts{
-				{SdrrHrv: Ptr(40)},
-				{SdrrHrv: Ptr(70)},
-				{SdrrHrv: Ptr(50)},
-				{SdrrHrv: Ptr(60)},
+				{SdrrHrv: conv.Ptr(40)},
+				{SdrrHrv: conv.Ptr(70)},
+				{SdrrHrv: conv.Ptr(50)},
+				{SdrrHrv: conv.Ptr(60)},
 			},
 			useRMSSD: false,
 			want:     55.0,

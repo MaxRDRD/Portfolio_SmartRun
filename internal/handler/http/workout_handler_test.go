@@ -7,6 +7,7 @@ import (
 	"SmartRun/internal/handler/http/mocks"
 	"SmartRun/internal/model"
 	"SmartRun/pkg/apperrors"
+	"SmartRun/pkg/conv"
 	"context"
 	"encoding/json"
 	"errors"
@@ -55,7 +56,7 @@ func TestWorkoutHandler_Create(t *testing.T) {
 		},
 		{
 			name:           "400 Bad Request on invalid JSON syntax",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			contentType:    "application/json",
 			body:           `{invalid_body}`,
 			mockBehavior:   func(m *mocks.WorkoutService) {},
@@ -66,7 +67,7 @@ func TestWorkoutHandler_Create(t *testing.T) {
 		},
 		{
 			name:        "400 Bad Request on service",
-			authUserID:  Ptr(int64(12)),
+			authUserID:  conv.Ptr(int64(12)),
 			contentType: "application/json",
 			body:        validBody,
 			mockBehavior: func(m *mocks.WorkoutService) {
@@ -80,7 +81,7 @@ func TestWorkoutHandler_Create(t *testing.T) {
 		},
 		{
 			name:        "400 Bad Request on .fit parse (empty body)",
-			authUserID:  Ptr(int64(12)),
+			authUserID:  conv.Ptr(int64(12)),
 			contentType: "",
 			body:        "",
 			mockBehavior: func(m *mocks.WorkoutService) {
@@ -93,7 +94,7 @@ func TestWorkoutHandler_Create(t *testing.T) {
 		},
 		{
 			name:           "400 Bad Request on failed to read fit body",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			contentType:    "application/octet-stream",
 			bodyReader:     errReader{},
 			mockBehavior:   func(m *mocks.WorkoutService) {},
@@ -104,7 +105,7 @@ func TestWorkoutHandler_Create(t *testing.T) {
 		},
 		{
 			name:        "201 Created on .fit file",
-			authUserID:  Ptr(int64(12)),
+			authUserID:  conv.Ptr(int64(12)),
 			contentType: "application/octet-stream",
 			body:        "fake-fit-binary-content",
 			mockBehavior: func(m *mocks.WorkoutService) {
@@ -129,7 +130,7 @@ func TestWorkoutHandler_Create(t *testing.T) {
 		},
 		{
 			name:        "400 Bad Request on corrupted .fit file",
-			authUserID:  Ptr(int64(12)),
+			authUserID:  conv.Ptr(int64(12)),
 			contentType: "application/octet-stream",
 			body:        "corrupted-fit-data",
 			mockBehavior: func(m *mocks.WorkoutService) {
@@ -143,7 +144,7 @@ func TestWorkoutHandler_Create(t *testing.T) {
 		},
 		{
 			name:           "415 unsupported media type",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			contentType:    "wrong_content_type",
 			body:           validBody,
 			mockBehavior:   func(m *mocks.WorkoutService) {},
@@ -154,7 +155,7 @@ func TestWorkoutHandler_Create(t *testing.T) {
 		},
 		{
 			name:        "500 Internal Error when service returns nil workout without error",
-			authUserID:  Ptr(int64(12)),
+			authUserID:  conv.Ptr(int64(12)),
 			contentType: "application/json",
 			body:        validBody,
 			mockBehavior: func(m *mocks.WorkoutService) {
@@ -168,7 +169,7 @@ func TestWorkoutHandler_Create(t *testing.T) {
 		},
 		{
 			name:        "201 Success",
-			authUserID:  Ptr(int64(12)),
+			authUserID:  conv.Ptr(int64(12)),
 			contentType: "application/json",
 			body:        validBody,
 			mockBehavior: func(m *mocks.WorkoutService) {
@@ -246,7 +247,7 @@ func TestWorkoutHandler_Update(t *testing.T) {
 			name:           "400 Invalid body",
 			method:         http.MethodPatch,
 			paramID:        "1",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			contentType:    "application/json",
 			body:           "invalid_body",
 			mockBehavior:   func(m *mocks.WorkoutService) {},
@@ -272,7 +273,7 @@ func TestWorkoutHandler_Update(t *testing.T) {
 			name:           "400 Invalid id",
 			method:         http.MethodPatch,
 			paramID:        "abc",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			contentType:    "application/json",
 			body:           validBody,
 			mockBehavior:   func(m *mocks.WorkoutService) {},
@@ -285,7 +286,7 @@ func TestWorkoutHandler_Update(t *testing.T) {
 			name:        "404 Not Found on service",
 			method:      http.MethodPatch,
 			paramID:     "999",
-			authUserID:  Ptr(int64(12)),
+			authUserID:  conv.Ptr(int64(12)),
 			contentType: "application/json",
 			body:        validBody,
 			mockBehavior: func(m *mocks.WorkoutService) {
@@ -301,7 +302,7 @@ func TestWorkoutHandler_Update(t *testing.T) {
 			name:        "200 Success PATCH",
 			method:      http.MethodPatch,
 			paramID:     "1",
-			authUserID:  Ptr(int64(12)),
+			authUserID:  conv.Ptr(int64(12)),
 			contentType: "application/json",
 			body:        validBody,
 			mockBehavior: func(m *mocks.WorkoutService) {
@@ -329,7 +330,7 @@ func TestWorkoutHandler_Update(t *testing.T) {
 			name:        "200 Success PUT (Full Replace)",
 			method:      http.MethodPut,
 			paramID:     "1",
-			authUserID:  Ptr(int64(12)),
+			authUserID:  conv.Ptr(int64(12)),
 			contentType: "application/json",
 			body:        validBody,
 			mockBehavior: func(m *mocks.WorkoutService) {
@@ -415,7 +416,7 @@ func TestWorkoutHandler_GetAll(t *testing.T) {
 		{
 			name:           "400 Invalid query params",
 			queryURL:       "/api/workout/?min_distance=not_a_number",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			mockBehavior:   func(m *mocks.WorkoutService) {},
 			expectedStatus: http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -425,7 +426,7 @@ func TestWorkoutHandler_GetAll(t *testing.T) {
 		{
 			name:           "400 Invalid from date format",
 			queryURL:       "/api/workout/?from=not_a_date",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			mockBehavior:   func(m *mocks.WorkoutService) {},
 			expectedStatus: http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -435,7 +436,7 @@ func TestWorkoutHandler_GetAll(t *testing.T) {
 		{
 			name:           "400 Invalid max_distance",
 			queryURL:       "/api/workout/?max_distance=not_a_float",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			mockBehavior:   func(m *mocks.WorkoutService) {},
 			expectedStatus: http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -445,7 +446,7 @@ func TestWorkoutHandler_GetAll(t *testing.T) {
 		{
 			name:           "400 Invalid min_duration",
 			queryURL:       "/api/workout/?min_duration=not_an_int",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			mockBehavior:   func(m *mocks.WorkoutService) {},
 			expectedStatus: http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -455,7 +456,7 @@ func TestWorkoutHandler_GetAll(t *testing.T) {
 		{
 			name:           "400 Invalid has_notes",
 			queryURL:       "/api/workout/?has_notes=not_a_bool",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			mockBehavior:   func(m *mocks.WorkoutService) {},
 			expectedStatus: http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -465,7 +466,7 @@ func TestWorkoutHandler_GetAll(t *testing.T) {
 		{
 			name:           "400 Invalid limit (<= 0)",
 			queryURL:       "/api/workout/?limit=0",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			mockBehavior:   func(m *mocks.WorkoutService) {},
 			expectedStatus: http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -475,7 +476,7 @@ func TestWorkoutHandler_GetAll(t *testing.T) {
 		{
 			name:           "400 Invalid offset (< 0)",
 			queryURL:       "/api/workout/?offset=-1",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			mockBehavior:   func(m *mocks.WorkoutService) {},
 			expectedStatus: http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -485,7 +486,7 @@ func TestWorkoutHandler_GetAll(t *testing.T) {
 		{
 			name:       "404 Not Found",
 			queryURL:   "/api/workout/",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.WorkoutService) {
 				m.On("GetAllByID", mock.Anything, mock.AnythingOfType("dto.WorkoutFilter")).
 					Return(([]model.Workouts)(nil), apperrors.ErrWorkoutNotFound).Once()
@@ -498,7 +499,7 @@ func TestWorkoutHandler_GetAll(t *testing.T) {
 		{
 			name:       "200 Success with full query filters",
 			queryURL:   "/api/workout/?type=running&shoes=Nike&limit=10&offset=5&min_distance=5.0&from=2026-01-01&to=2026-01-31&has_notes=true&has_hr_zones=false",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.WorkoutService) {
 				m.On("GetAllByID", mock.Anything, mock.MatchedBy(func(f dto.WorkoutFilter) bool {
 					return f.UserID == 12 && f.Type == "running" && f.Shoes == "Nike" && f.Limit == 10 && f.Offset == 5 &&
@@ -518,7 +519,7 @@ func TestWorkoutHandler_GetAll(t *testing.T) {
 		{
 			name:       "200 Success",
 			queryURL:   "/api/workout/",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.WorkoutService) {
 				expected := []model.Workouts{
 					{
@@ -602,7 +603,7 @@ func TestWorkoutHandler_GetHistoryByMonth(t *testing.T) {
 		{
 			name:       "404 Not Found on service",
 			queryURL:   "/api/workout/history",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.WorkoutService) {
 				m.On("GetMonthlyHistory", mock.Anything, int64(12), 3, 0).
 					Return(([]model.WorkoutMonthHistory)(nil), apperrors.ErrWorkoutNotFound).Once()
@@ -615,7 +616,7 @@ func TestWorkoutHandler_GetHistoryByMonth(t *testing.T) {
 		{
 			name:       "200 Success with default pagination (limit=3, offset=0)",
 			queryURL:   "/api/workout/history",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.WorkoutService) {
 				month1 := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
 				month2 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -663,7 +664,7 @@ func TestWorkoutHandler_GetHistoryByMonth(t *testing.T) {
 		{
 			name:       "200 Success with custom query params (?limit=6&offset=2)",
 			queryURL:   "/api/workout/history?limit=6&offset=2",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.WorkoutService) {
 				m.On("GetMonthlyHistory", mock.Anything, int64(12), 6, 2).
 					Return([]model.WorkoutMonthHistory{}, nil).Once()
@@ -679,7 +680,7 @@ func TestWorkoutHandler_GetHistoryByMonth(t *testing.T) {
 		{
 			name:       "200 Success with clamped query params (?limit=50&offset=-5)",
 			queryURL:   "/api/workout/history?limit=50&offset=-5",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.WorkoutService) {
 				// limit > 12 clamps to 12, offset < 0 clamps to 0
 				m.On("GetMonthlyHistory", mock.Anything, int64(12), 12, 0).
@@ -745,7 +746,7 @@ func TestWorkoutHandler_GetByID(t *testing.T) {
 			name:           "400 Invalid query params",
 			queryURL:       "/api/workout/",
 			paramID:        "abc",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			mockBehavior:   func(m *mocks.WorkoutService) {},
 			expectedStatus: http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -756,7 +757,7 @@ func TestWorkoutHandler_GetByID(t *testing.T) {
 			name:       "404 Not Found",
 			queryURL:   "/api/workout/",
 			paramID:    "1",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.WorkoutService) {
 				m.On("GetByID", mock.Anything, int64(1), int64(12)).
 					Return(nil, apperrors.ErrWorkoutNotFound).Once()
@@ -769,7 +770,7 @@ func TestWorkoutHandler_GetByID(t *testing.T) {
 		{
 			name:       "200 Success",
 			queryURL:   "/api/workout/",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			paramID:    "1",
 			mockBehavior: func(m *mocks.WorkoutService) {
 				expected := &model.Workouts{
@@ -849,7 +850,7 @@ func TestWorkoutHandler_Delete(t *testing.T) {
 			name:           "400 Invalid query params",
 			queryURL:       "/api/workout/",
 			paramID:        "abc",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			mockBehavior:   func(m *mocks.WorkoutService) {},
 			expectedStatus: http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -860,7 +861,7 @@ func TestWorkoutHandler_Delete(t *testing.T) {
 			name:       "404 Not Found",
 			queryURL:   "/api/workout/",
 			paramID:    "1",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.WorkoutService) {
 				m.On("Delete", mock.Anything, int64(1), int64(12)).
 					Return(apperrors.ErrWorkoutNotFound).Once()
@@ -873,7 +874,7 @@ func TestWorkoutHandler_Delete(t *testing.T) {
 		{
 			name:       "204 Success",
 			queryURL:   "/api/workout/",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			paramID:    "1",
 			mockBehavior: func(m *mocks.WorkoutService) {
 

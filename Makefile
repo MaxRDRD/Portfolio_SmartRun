@@ -36,3 +36,8 @@ loadtest-ratelimit:
 	hey -n 50 -c 5 -m POST -H "Content-Type: application/json" -d "{\"email\":\"test@example.com\",\"password\":\"test\"}" http://localhost:8080/api/login
 
 loadtest-all: loadtest-health loadtest-static loadtest-duration loadtest-ratelimit
+
+proto:
+	protoc --go_out=. --go_opt=paths=source_relative \
+	       --go-grpc_out=. --go-grpc_opt=paths=source_relative \
+	       api/proto/analytics/v1/analytics.proto

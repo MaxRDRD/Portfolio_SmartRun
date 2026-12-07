@@ -7,6 +7,7 @@ import (
 	"SmartRun/internal/handler/http/mocks"
 	"SmartRun/internal/model"
 	"SmartRun/pkg/apperrors"
+	"SmartRun/pkg/conv"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -45,7 +46,7 @@ func TestDailyMetricHandler_CreateDailyMetric(t *testing.T) {
 		},
 		{
 			name:           "400 Bad Request on invalid JSON body",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			body:           `{invalid_json}`,
 			mockBehavior:   func(m *mocks.DailyMetricService) {},
 			expectedStatus: http.StatusBadRequest,
@@ -55,7 +56,7 @@ func TestDailyMetricHandler_CreateDailyMetric(t *testing.T) {
 		},
 		{
 			name:           "400 Bad Request on invalid date format",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			body:           `{"date": "not_a_date"}`,
 			mockBehavior:   func(m *mocks.DailyMetricService) {},
 			expectedStatus: http.StatusBadRequest,
@@ -65,7 +66,7 @@ func TestDailyMetricHandler_CreateDailyMetric(t *testing.T) {
 		},
 		{
 			name:       "409 Conflict on duplicate metric",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			body:       validBodyWithDate,
 			mockBehavior: func(m *mocks.DailyMetricService) {
 				m.On("CreateDailyMetric", mock.Anything, mock.MatchedBy(func(m model.DailyMetric) bool {
@@ -79,7 +80,7 @@ func TestDailyMetricHandler_CreateDailyMetric(t *testing.T) {
 		},
 		{
 			name:       "201 Created Success with explicit date",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			body:       validBodyWithDate,
 			mockBehavior: func(m *mocks.DailyMetricService) {
 				expectedDate := time.Date(2026, 2, 15, 0, 0, 0, 0, time.UTC)
@@ -94,7 +95,7 @@ func TestDailyMetricHandler_CreateDailyMetric(t *testing.T) {
 					SleepHours:     7.5,
 					BodyBatteryAvg: 70.0,
 					Steps:          10500,
-					Strain:         Ptr(12.5),
+					Strain:         conv.Ptr(12.5),
 					UpdatedAt:      time.Date(2026, 2, 15, 12, 0, 0, 0, time.UTC),
 				}
 				m.On("CreateDailyMetric", mock.Anything, mock.MatchedBy(func(m model.DailyMetric) bool {
@@ -120,7 +121,7 @@ func TestDailyMetricHandler_CreateDailyMetric(t *testing.T) {
 		},
 		{
 			name:       "201 Created Success without date (uses now)",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			body:       validBodyNoDate,
 			mockBehavior: func(m *mocks.DailyMetricService) {
 				created := &model.DailyMetric{
@@ -191,7 +192,7 @@ func TestDailyMetricHandler_GetDailyMetrics(t *testing.T) {
 		},
 		{
 			name:       "404 Not Found on service error",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.DailyMetricService) {
 				m.On("GetAllDailyMetrics", mock.Anything, int64(12)).
 					Return(nil, apperrors.ErrDailyMetricNotFound).Once()
@@ -203,7 +204,7 @@ func TestDailyMetricHandler_GetDailyMetrics(t *testing.T) {
 		},
 		{
 			name:       "200 Success with list of metrics",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.DailyMetricService) {
 				d1 := time.Date(2026, 2, 14, 0, 0, 0, 0, time.UTC)
 				d2 := time.Date(2026, 2, 15, 0, 0, 0, 0, time.UTC)
@@ -283,7 +284,7 @@ func TestDailyMetricHandler_GetDailyMetricByID(t *testing.T) {
 		{
 			name:           "400 Bad Request on invalid ID",
 			paramID:        "invalid_id",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			mockBehavior:   func(m *mocks.DailyMetricService) {},
 			expectedStatus: http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -303,7 +304,7 @@ func TestDailyMetricHandler_GetDailyMetricByID(t *testing.T) {
 		{
 			name:       "404 Not Found on service error",
 			paramID:    "999",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.DailyMetricService) {
 				m.On("GetDailyMetricByID", mock.Anything, int64(999), int64(12)).
 					Return(nil, apperrors.ErrDailyMetricNotFound).Once()
@@ -316,7 +317,7 @@ func TestDailyMetricHandler_GetDailyMetricByID(t *testing.T) {
 		{
 			name:       "200 Success via URLParam",
 			paramID:    "501",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.DailyMetricService) {
 				metric := &model.DailyMetric{
 					ID:             501,
@@ -342,7 +343,7 @@ func TestDailyMetricHandler_GetDailyMetricByID(t *testing.T) {
 			name:       "200 Success via QueryParam fallback",
 			paramID:    "", // no URLParam, fallback to ?id=502
 			queryURL:   "/api/daily-metrics?id=502",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.DailyMetricService) {
 				metric := &model.DailyMetric{
 					ID:             502,
@@ -422,7 +423,7 @@ func TestDailyMetricHandler_UpdateDailyMetric(t *testing.T) {
 		},
 		{
 			name:           "400 Bad Request on invalid JSON body",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			body:           `{invalid_json}`,
 			mockBehavior:   func(m *mocks.DailyMetricService) {},
 			expectedStatus: http.StatusBadRequest,
@@ -432,7 +433,7 @@ func TestDailyMetricHandler_UpdateDailyMetric(t *testing.T) {
 		},
 		{
 			name:       "404 Not Found on service error",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			body:       validBody,
 			mockBehavior: func(m *mocks.DailyMetricService) {
 				m.On("UpdateDailyMetric", mock.Anything, mock.MatchedBy(func(req dto.UpdateDailyMetricRequest) bool {
@@ -446,7 +447,7 @@ func TestDailyMetricHandler_UpdateDailyMetric(t *testing.T) {
 		},
 		{
 			name:       "200 Success",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			body:       validBody,
 			mockBehavior: func(m *mocks.DailyMetricService) {
 				updated := &model.DailyMetric{
@@ -513,7 +514,7 @@ func TestDailyMetricHandler_DeleteDailyMetric(t *testing.T) {
 		{
 			name:           "400 Bad Request on invalid ID",
 			paramID:        "not_an_int",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			mockBehavior:   func(m *mocks.DailyMetricService) {},
 			expectedStatus: http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -533,7 +534,7 @@ func TestDailyMetricHandler_DeleteDailyMetric(t *testing.T) {
 		{
 			name:       "404 Not Found on service error",
 			paramID:    "999",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.DailyMetricService) {
 				m.On("DeleteDailyMetric", mock.Anything, int64(999), int64(12)).
 					Return(apperrors.ErrDailyMetricNotFound).Once()
@@ -546,7 +547,7 @@ func TestDailyMetricHandler_DeleteDailyMetric(t *testing.T) {
 		{
 			name:       "204 Success via URLParam",
 			paramID:    "501",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.DailyMetricService) {
 				m.On("DeleteDailyMetric", mock.Anything, int64(501), int64(12)).
 					Return(nil).Once()
@@ -560,7 +561,7 @@ func TestDailyMetricHandler_DeleteDailyMetric(t *testing.T) {
 			name:       "204 Success via QueryParam fallback",
 			paramID:    "", // no URLParam, fallback to ?id=502
 			queryURL:   "/api/daily-metrics?id=502",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.DailyMetricService) {
 				m.On("DeleteDailyMetric", mock.Anything, int64(502), int64(12)).
 					Return(nil).Once()
@@ -630,7 +631,7 @@ func TestDailyMetricHandler_GenerateAdvice(t *testing.T) {
 		},
 		{
 			name:           "400 Bad Request on invalid JSON body",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			body:           `{invalid_json}`,
 			mockBehavior:   func(m *mocks.DailyMetricService) {},
 			expectedStatus: http.StatusBadRequest,
@@ -640,7 +641,7 @@ func TestDailyMetricHandler_GenerateAdvice(t *testing.T) {
 		},
 		{
 			name:           "400 Bad Request on invalid date format",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			body:           `{"date": "not_a_valid_date"}`,
 			mockBehavior:   func(m *mocks.DailyMetricService) {},
 			expectedStatus: http.StatusBadRequest,
@@ -650,7 +651,7 @@ func TestDailyMetricHandler_GenerateAdvice(t *testing.T) {
 		},
 		{
 			name:       "500 Internal Server Error on service failure",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			body:       validBody,
 			mockBehavior: func(m *mocks.DailyMetricService) {
 				expectedDate := time.Date(2026, 2, 15, 0, 0, 0, 0, time.UTC)
@@ -664,7 +665,7 @@ func TestDailyMetricHandler_GenerateAdvice(t *testing.T) {
 		},
 		{
 			name:       "202 Accepted Success",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			body:       validBody,
 			mockBehavior: func(m *mocks.DailyMetricService) {
 				expectedDate := time.Date(2026, 2, 15, 0, 0, 0, 0, time.UTC)

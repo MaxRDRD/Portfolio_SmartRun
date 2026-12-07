@@ -2,6 +2,7 @@ package calculate
 
 import (
 	"SmartRun/internal/model"
+	"SmartRun/pkg/conv"
 	"testing"
 	"time"
 
@@ -41,7 +42,7 @@ func TestCalculateDailyMetrics(t *testing.T) {
 		{
 			name: "Тренировка была вчера, сегодня день отдыха (сброс стрика)",
 			workouts: []model.Workouts{
-				{UserID: 42, Date: yesterday, Calories: Ptr(500)},
+				{UserID: 42, Date: yesterday, Calories: conv.Ptr(500)},
 			},
 			previousMetrics: &model.DailyMetric{UserID: 42, StreakDays: 3, SleepScore: 78},
 			targetDate:      today,
@@ -55,7 +56,7 @@ func TestCalculateDailyMetrics(t *testing.T) {
 		{
 			name: "Первый день пользователя со спортом (prev == nil)",
 			workouts: []model.Workouts{
-				{UserID: 101, Date: today, Calories: Ptr(650), AvgStress: Ptr(45), TrainingLoad: Ptr(75.0)},
+				{UserID: 101, Date: today, Calories: conv.Ptr(650), AvgStress: conv.Ptr(45), TrainingLoad: conv.Ptr(75.0)},
 			},
 			previousMetrics: nil,
 			targetDate:      today,
@@ -69,8 +70,8 @@ func TestCalculateDailyMetrics(t *testing.T) {
 		{
 			name: "Две тренировки в один день (суммирование калорий и средний стресс)",
 			workouts: []model.Workouts{
-				{UserID: 7, Date: today.Add(14 * time.Hour), Calories: Ptr(400), AvgStress: Ptr(30), TrainingLoad: Ptr(40.0)},
-				{UserID: 7, Date: today.Add(8 * time.Hour), Calories: Ptr(350), AvgStress: Ptr(50), TrainingLoad: Ptr(35.0)},
+				{UserID: 7, Date: today.Add(14 * time.Hour), Calories: conv.Ptr(400), AvgStress: conv.Ptr(30), TrainingLoad: conv.Ptr(40.0)},
+				{UserID: 7, Date: today.Add(8 * time.Hour), Calories: conv.Ptr(350), AvgStress: conv.Ptr(50), TrainingLoad: conv.Ptr(35.0)},
 			},
 			previousMetrics: &model.DailyMetric{UserID: 7, StreakDays: 2},
 			targetDate:      today,
@@ -131,7 +132,7 @@ func TestCalcMonotonyAndStrain(t *testing.T) {
 				for i := 0; i < 7; i++ {
 					list[i] = model.Workouts{
 						Date:         anchor.AddDate(0, 0, -i),
-						TrainingLoad: Ptr(50.0),
+						TrainingLoad: conv.Ptr(50.0),
 					}
 				}
 				return list
@@ -139,14 +140,14 @@ func TestCalcMonotonyAndStrain(t *testing.T) {
 			anchorDate:    anchor,
 			wantMonotony:  10.0,
 			wantHasStrain: true,
-			wantStrain:    Ptr(3500.0),
+			wantStrain:    conv.Ptr(3500.0),
 		},
 		{
 			name: "Вариативная неделя с днями отдыха (чередование нагрузки)",
 			workouts: []model.Workouts{
-				{Date: anchor.AddDate(0, 0, -1), TrainingLoad: Ptr(60.0)},
-				{Date: anchor.AddDate(0, 0, -3), TrainingLoad: Ptr(80.0)},
-				{Date: anchor.AddDate(0, 0, -5), TrainingLoad: Ptr(100.0)},
+				{Date: anchor.AddDate(0, 0, -1), TrainingLoad: conv.Ptr(60.0)},
+				{Date: anchor.AddDate(0, 0, -3), TrainingLoad: conv.Ptr(80.0)},
+				{Date: anchor.AddDate(0, 0, -5), TrainingLoad: conv.Ptr(100.0)},
 			},
 			anchorDate:    anchor,
 			wantMonotony:  0.85,
@@ -181,10 +182,10 @@ func TestSumCaloriesByDate(t *testing.T) {
 	yesterday := today.AddDate(0, 0, -1)
 
 	workouts := []model.Workouts{
-		{Date: today.Add(10 * time.Hour), Calories: Ptr(300)},
-		{Date: today.Add(6 * time.Hour), Calories: Ptr(250)},
+		{Date: today.Add(10 * time.Hour), Calories: conv.Ptr(300)},
+		{Date: today.Add(6 * time.Hour), Calories: conv.Ptr(250)},
 		{Date: today.Add(2 * time.Hour), Calories: nil},
-		{Date: yesterday.Add(18 * time.Hour), Calories: Ptr(400)},
+		{Date: yesterday.Add(18 * time.Hour), Calories: conv.Ptr(400)},
 	}
 
 	tests := []struct {
@@ -246,8 +247,8 @@ func TestAvgStressByDate(t *testing.T) {
 		{
 			name: "Несколько тренировок с разным стрессом (округление среднего)",
 			workouts: []model.Workouts{
-				{Date: today, AvgStress: Ptr(40)},
-				{Date: today, AvgStress: Ptr(60)},
+				{Date: today, AvgStress: conv.Ptr(40)},
+				{Date: today, AvgStress: conv.Ptr(60)},
 			},
 			targetDate: today,
 			want:       50,
@@ -305,8 +306,4 @@ func TestCalcStreakDaysIncremental(t *testing.T) {
 			assert.Equal(t, tt.want, calcStreakDaysIncremental(tt.todayHasWorkout, tt.previousMetric))
 		})
 	}
-}
-
-func Ptr[T any](v T) *T {
-	return &v
 }

@@ -7,6 +7,7 @@ import (
 	"SmartRun/internal/ports/outgoing/importer"
 	"SmartRun/internal/usecase/service"
 	"SmartRun/pkg/apperrors"
+	"SmartRun/pkg/conv"
 	"context"
 	"errors"
 	"testing"
@@ -17,10 +18,6 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
-
-func ptr[T any](a T) *T {
-	return &a
-}
 
 // workoutMocks группирует все моки, необходимые сервису WorkoutService
 type workoutMocks struct {
@@ -96,10 +93,10 @@ func TestWorkoutService_Create(t *testing.T) {
 				Distance:     10.0,
 				Duration:     3000, // 50 мин
 				TypeActivity: "running",
-				AvgHR:        ptr(150),
-				MaxHR:        ptr(175),
-				Notes:        ptr("Good run"),
-				Shoes:        ptr("Pegasus 40"),
+				AvgHR:        conv.Ptr(150),
+				MaxHR:        conv.Ptr(175),
+				Notes:        conv.Ptr("Good run"),
+				Shoes:        conv.Ptr("Pegasus 40"),
 				HRZones: &dto.HRZonesRequest{
 					Zone1Seconds: 300,
 					Zone2Seconds: 1500,
@@ -137,8 +134,8 @@ func TestWorkoutService_Create(t *testing.T) {
 				Distance:     5.0,
 				Duration:     1200,
 				TypeActivity: "running",
-				AvgHR:        ptr(245),
-				MaxHR:        ptr(250),
+				AvgHR:        conv.Ptr(245),
+				MaxHR:        conv.Ptr(250),
 			},
 			setupMocks: func(m workoutMocks) {
 				m.txManager.On("WithTransaction", mock.Anything, mock.Anything).Return(nil).Once()
@@ -616,8 +613,8 @@ func TestWorkoutService_UploadFit(t *testing.T) {
 			Distance:     10.0,
 			Duration:     3000,
 			TypeActivity: "running",
-			AvgHR:        ptr(150),
-			MaxHR:        ptr(175),
+			AvgHR:        conv.Ptr(150),
+			MaxHR:        conv.Ptr(175),
 		}
 
 		m.parser.On("Parse", mock.Anything, rawBytes).Return(act, nil).Once()
@@ -650,8 +647,8 @@ func TestWorkoutService_UploadFit(t *testing.T) {
 			Distance:     5.0,
 			Duration:     1200,
 			TypeActivity: "running",
-			AvgHR:        ptr(245),
-			MaxHR:        ptr(250),
+			AvgHR:        conv.Ptr(245),
+			MaxHR:        conv.Ptr(250),
 		}
 
 		m.parser.On("Parse", mock.Anything, rawBytes).Return(act, nil).Once()
@@ -738,8 +735,8 @@ func TestWorkoutService_RecalculateDailyMetricsForDate(t *testing.T) {
 				Date:                normalizedDate,
 				Distance:            10.0,
 				Duration:            3000,
-				Calories:            ptr(750),
-				TrainingStressScore: ptr(65.0),
+				Calories:            conv.Ptr(750),
+				TrainingStressScore: conv.Ptr(65.0),
 				IsAnomalous:         false,
 			},
 		}

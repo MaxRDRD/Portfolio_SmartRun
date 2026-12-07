@@ -16,6 +16,7 @@ import (
 	"SmartRun/internal/repository/postgres/testutil"
 	workpostgr "SmartRun/internal/repository/postgres/workout"
 	"SmartRun/pkg/apperrors"
+	"SmartRun/pkg/conv"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -49,10 +50,6 @@ func TestMain(m *testing.M) {
 	_ = testDB.Close(cleanupCtx)
 
 	os.Exit(code)
-}
-
-func ptr[T any](v T) *T {
-	return &v
 }
 
 func setupTest(t *testing.T) (context.Context, int64) {
@@ -121,31 +118,31 @@ func TestWorkoutRepository_Create(t *testing.T) {
 					Duration:                3600,
 					Pace:                    5.71,
 					TypeActivity:            "trail_running",
-					Calories:                ptr(650),
-					AvgHR:                   ptr(155),
-					MaxHR:                   ptr(178),
-					AvgCadence:              ptr(168),
-					MaxCadence:              ptr(182),
-					ElevationGain:           ptr(120.5),
-					ElevationLoss:           ptr(115.0),
-					VO2MaxEstimate:          ptr(48.5),
-					AerobicTrainingEffect:   ptr(3.8),
-					AnaerobicTrainingEffect: ptr(1.2),
+					Calories:                conv.Ptr(650),
+					AvgHR:                   conv.Ptr(155),
+					MaxHR:                   conv.Ptr(178),
+					AvgCadence:              conv.Ptr(168),
+					MaxCadence:              conv.Ptr(182),
+					ElevationGain:           conv.Ptr(120.5),
+					ElevationLoss:           conv.Ptr(115.0),
+					VO2MaxEstimate:          conv.Ptr(48.5),
+					AerobicTrainingEffect:   conv.Ptr(3.8),
+					AnaerobicTrainingEffect: conv.Ptr(1.2),
 					PrimaryTrainingFocus:    "Threshold",
-					TrainingLoad:            ptr(145.0),
-					TrainingStressScore:     ptr(85.0),
-					IntensityFactor:         ptr(0.88),
-					RecoveryTime:            ptr(24),
-					RPE:                     ptr(7),
-					AvgStress:               ptr(42),
-					SdrrHrv:                 ptr(55),
-					RmssdHrv:                ptr(48),
+					TrainingLoad:            conv.Ptr(145.0),
+					TrainingStressScore:     conv.Ptr(85.0),
+					IntensityFactor:         conv.Ptr(0.88),
+					RecoveryTime:            conv.Ptr(24),
+					RPE:                     conv.Ptr(7),
+					AvgStress:               conv.Ptr(42),
+					SdrrHrv:                 conv.Ptr(55),
+					RmssdHrv:                conv.Ptr(48),
 					TimeInHrZone:            []int{120, 480, 1800, 900, 300},
 					Notes:                   "Great mountain run",
 					Shoes:                   "Hoka Speedgoat",
-					Efficiency:              ptr(1.42),
+					Efficiency:              conv.Ptr(1.42),
 					IsAnomalous:             true,
-					AnomalyReason:           ptr("Cadence spike sensor glitch"),
+					AnomalyReason:           conv.Ptr("Cadence spike sensor glitch"),
 				}
 			},
 			wantErr: false,
@@ -317,7 +314,7 @@ func TestWorkoutRepository_Update(t *testing.T) {
 		Duration:     1500,
 		Pace:         5.0,
 		TypeActivity: "running",
-		Calories:     ptr(300),
+		Calories:     conv.Ptr(300),
 		Notes:        "Initial Note",
 		Shoes:        "Nike",
 	}
@@ -337,12 +334,12 @@ func TestWorkoutRepository_Update(t *testing.T) {
 				updated.Distance = 6.20
 				updated.Duration = 1860
 				updated.Pace = 5.0
-				updated.Calories = ptr(380)
-				updated.AvgHR = ptr(162)
+				updated.Calories = conv.Ptr(380)
+				updated.AvgHR = conv.Ptr(162)
 				updated.Notes = "Updated Note - Felt energetic"
 				updated.Shoes = "Adidas Boston"
 				updated.TimeInHrZone = []int{60, 200, 900, 600, 100}
-				updated.RPE = ptr(8)
+				updated.RPE = conv.Ptr(8)
 				return &updated
 			},
 			wantErr: false,
@@ -519,10 +516,10 @@ func TestWorkoutRepository_GetAllByUserID_FiltersAndPagination(t *testing.T) {
 			Duration:     1500,
 			Pace:         5.0,
 			TypeActivity: "running",
-			AvgHR:        ptr(140),
-			Calories:     ptr(300),
-			TrainingLoad: ptr(50.0),
-			RPE:          ptr(4),
+			AvgHR:        conv.Ptr(140),
+			Calories:     conv.Ptr(300),
+			TrainingLoad: conv.Ptr(50.0),
+			RPE:          conv.Ptr(4),
 			Notes:        "easy recovery morning run",
 			Shoes:        "Pegasus",
 			TimeInHrZone: []int{200, 800, 500, 0, 0},
@@ -535,10 +532,10 @@ func TestWorkoutRepository_GetAllByUserID_FiltersAndPagination(t *testing.T) {
 			Duration:     2700,
 			Pace:         4.5,
 			TypeActivity: "running",
-			AvgHR:        ptr(165),
-			Calories:     ptr(650),
-			TrainingLoad: ptr(110.0),
-			RPE:          ptr(8),
+			AvgHR:        conv.Ptr(165),
+			Calories:     conv.Ptr(650),
+			TrainingLoad: conv.Ptr(110.0),
+			RPE:          conv.Ptr(8),
 			Notes:        "tempo interval session",
 			Shoes:        "Vaporfly",
 			TimeInHrZone: []int{100, 400, 1200, 800, 200},
@@ -551,10 +548,10 @@ func TestWorkoutRepository_GetAllByUserID_FiltersAndPagination(t *testing.T) {
 			Duration:     3600,
 			Pace:         2.4,
 			TypeActivity: "cycling",
-			AvgHR:        ptr(130),
-			Calories:     ptr(500),
-			TrainingLoad: ptr(80.0),
-			RPE:          ptr(5),
+			AvgHR:        conv.Ptr(130),
+			Calories:     conv.Ptr(500),
+			TrainingLoad: conv.Ptr(80.0),
+			RPE:          conv.Ptr(5),
 			Notes:        "", // empty notes
 			Shoes:        "Shimano",
 			TimeInHrZone: []int{}, // empty hr zones
@@ -567,10 +564,10 @@ func TestWorkoutRepository_GetAllByUserID_FiltersAndPagination(t *testing.T) {
 			Duration:     6480,
 			Pace:         6.0,
 			TypeActivity: "trail_running",
-			AvgHR:        ptr(155),
-			Calories:     ptr(1200),
-			TrainingLoad: ptr(180.0),
-			RPE:          ptr(7),
+			AvgHR:        conv.Ptr(155),
+			Calories:     conv.Ptr(1200),
+			TrainingLoad: conv.Ptr(180.0),
+			RPE:          conv.Ptr(7),
 			Notes:        "hilly mountain adventure",
 			Shoes:        "Speedgoat",
 			TimeInHrZone: []int{300, 1000, 3000, 1800, 380},
@@ -616,8 +613,8 @@ func TestWorkoutRepository_GetAllByUserID_FiltersAndPagination(t *testing.T) {
 			name: "filter by date range (from 2026-05-04 to 2026-05-12)",
 			filter: dto.WorkoutFilter{
 				UserID: user1ID,
-				From:   ptr(seedDate(4)),
-				To:     ptr(seedDate(12)),
+				From:   conv.Ptr(seedDate(4)),
+				To:     conv.Ptr(seedDate(12)),
 			},
 			expectedCount: 2, // W1 (May 5) and W2 (May 10)
 			checkResponse: func(t *testing.T, results []model.Workouts) {
@@ -630,8 +627,8 @@ func TestWorkoutRepository_GetAllByUserID_FiltersAndPagination(t *testing.T) {
 			name: "filter by distance range (10km to 20km)",
 			filter: dto.WorkoutFilter{
 				UserID:      user1ID,
-				MinDistance: ptr(10.0),
-				MaxDistance: ptr(20.0),
+				MinDistance: conv.Ptr(10.0),
+				MaxDistance: conv.Ptr(20.0),
 			},
 			expectedCount: 2, // W1 (10km) and W3 (18km)
 			checkResponse: func(t *testing.T, results []model.Workouts) {
@@ -645,7 +642,7 @@ func TestWorkoutRepository_GetAllByUserID_FiltersAndPagination(t *testing.T) {
 			name: "filter by duration range (min 3000 sec)",
 			filter: dto.WorkoutFilter{
 				UserID:      user1ID,
-				MinDuration: ptr(3000),
+				MinDuration: conv.Ptr(3000),
 			},
 			expectedCount: 2, // W2 (3600) and W3 (6480)
 			checkResponse: func(t *testing.T, results []model.Workouts) {
@@ -658,7 +655,7 @@ func TestWorkoutRepository_GetAllByUserID_FiltersAndPagination(t *testing.T) {
 			name: "filter by avg_hr (min 150)",
 			filter: dto.WorkoutFilter{
 				UserID:   user1ID,
-				MinAvgHR: ptr(150),
+				MinAvgHR: conv.Ptr(150),
 			},
 			expectedCount: 2, // W1 (165) and W3 (155)
 			checkResponse: func(t *testing.T, results []model.Workouts) {
@@ -672,8 +669,8 @@ func TestWorkoutRepository_GetAllByUserID_FiltersAndPagination(t *testing.T) {
 			name: "filter by pace range (4.0 to 5.0)",
 			filter: dto.WorkoutFilter{
 				UserID:  user1ID,
-				MinPace: ptr(4.0),
-				MaxPace: ptr(5.0),
+				MinPace: conv.Ptr(4.0),
+				MaxPace: conv.Ptr(5.0),
 			},
 			expectedCount: 2, // W0 (5.0) and W1 (4.5)
 			checkResponse: func(t *testing.T, results []model.Workouts) {
@@ -687,7 +684,7 @@ func TestWorkoutRepository_GetAllByUserID_FiltersAndPagination(t *testing.T) {
 			name: "filter by min RPE (min 7)",
 			filter: dto.WorkoutFilter{
 				UserID: user1ID,
-				MinRPE: ptr(7),
+				MinRPE: conv.Ptr(7),
 			},
 			expectedCount: 2, // W1 (8) and W3 (7)
 			checkResponse: func(t *testing.T, results []model.Workouts) {
@@ -701,7 +698,7 @@ func TestWorkoutRepository_GetAllByUserID_FiltersAndPagination(t *testing.T) {
 			name: "filter by HasNotes = true",
 			filter: dto.WorkoutFilter{
 				UserID:   user1ID,
-				HasNotes: ptr(true),
+				HasNotes: conv.Ptr(true),
 			},
 			expectedCount: 3, // W0, W1, W3 (W2 has empty notes)
 			checkResponse: func(t *testing.T, results []model.Workouts) {
@@ -714,7 +711,7 @@ func TestWorkoutRepository_GetAllByUserID_FiltersAndPagination(t *testing.T) {
 			name: "filter by HasNotes = false",
 			filter: dto.WorkoutFilter{
 				UserID:   user1ID,
-				HasNotes: ptr(false),
+				HasNotes: conv.Ptr(false),
 			},
 			expectedCount: 1, // W2
 			checkResponse: func(t *testing.T, results []model.Workouts) {
@@ -727,7 +724,7 @@ func TestWorkoutRepository_GetAllByUserID_FiltersAndPagination(t *testing.T) {
 			name: "filter by HasHRZones = true",
 			filter: dto.WorkoutFilter{
 				UserID:     user1ID,
-				HasHRZones: ptr(true),
+				HasHRZones: conv.Ptr(true),
 			},
 			expectedCount: 3, // W0, W1, W3
 			checkResponse: func(t *testing.T, results []model.Workouts) {
@@ -740,7 +737,7 @@ func TestWorkoutRepository_GetAllByUserID_FiltersAndPagination(t *testing.T) {
 			name: "filter by HasHRZones = false",
 			filter: dto.WorkoutFilter{
 				UserID:     user1ID,
-				HasHRZones: ptr(false),
+				HasHRZones: conv.Ptr(false),
 			},
 			expectedCount: 1, // W2
 			checkResponse: func(t *testing.T, results []model.Workouts) {

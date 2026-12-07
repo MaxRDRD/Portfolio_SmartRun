@@ -3,6 +3,7 @@ package calculate_test
 import (
 	"SmartRun/internal/calculate"
 	"SmartRun/internal/model"
+	"SmartRun/pkg/conv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -91,39 +92,39 @@ func TestCalculateDerivedMetrics_Calories(t *testing.T) {
 			user: &model.User{
 				WeightKg: 70,
 			},
-			wantCalories: Ptr(761),
+			wantCalories: conv.Ptr(761),
 		},
 		{
 			name: "Расчет каллорий с уклоном",
 			workout: &model.Workouts{
 				Distance:      5.0,
 				Duration:      1500,
-				ElevationGain: Ptr(100.0),
+				ElevationGain: conv.Ptr(100.0),
 			},
 			user: &model.User{
 				WeightKg: 75,
 			},
-			wantCalories: Ptr(442),
+			wantCalories: conv.Ptr(442),
 		},
 		{
 			name: "каллории уже указаны в тренировке",
 			workout: &model.Workouts{
 				Distance:      5.0,
 				Duration:      1500,
-				ElevationGain: Ptr(100.0),
-				Calories:      Ptr(600),
+				ElevationGain: conv.Ptr(100.0),
+				Calories:      conv.Ptr(600),
 			},
 			user: &model.User{
 				WeightKg: 75,
 			},
-			wantCalories: Ptr(600),
+			wantCalories: conv.Ptr(600),
 		},
 		{
 			name: "невозможен расчет каллорий тк не указан вкс пользователя",
 			workout: &model.Workouts{
 				Distance:      5.0,
 				Duration:      1500,
-				ElevationGain: Ptr(100.0),
+				ElevationGain: conv.Ptr(100.0),
 			},
 			user: &model.User{
 				WeightKg: 0,
@@ -135,7 +136,7 @@ func TestCalculateDerivedMetrics_Calories(t *testing.T) {
 			workout: &model.Workouts{
 				Distance:      0,
 				Duration:      1500,
-				ElevationGain: Ptr(100.0),
+				ElevationGain: conv.Ptr(100.0),
 			},
 			user: &model.User{
 				WeightKg: 75,
@@ -147,7 +148,7 @@ func TestCalculateDerivedMetrics_Calories(t *testing.T) {
 			workout: &model.Workouts{
 				Distance:      1000,
 				Duration:      0,
-				ElevationGain: Ptr(100.0),
+				ElevationGain: conv.Ptr(100.0),
 			},
 			user: &model.User{
 				WeightKg: 75,
@@ -187,38 +188,38 @@ func TestCalculateDerivedMetrics_IF_TSS(t *testing.T) {
 			user: &model.User{
 				ThresholdPace: 4.5,
 			},
-			wantIF:  Ptr(0.90),
-			wantTSS: Ptr(67.5),
+			wantIF:  conv.Ptr(0.90),
+			wantTSS: conv.Ptr(67.5),
 		},
 		{
 			name: "Fallback по ЧСС (когда ThresholdPace == 0)",
 			workout: &model.Workouts{
 				Distance: 10,
 				Duration: 3600,
-				AvgHR:    Ptr(150),
+				AvgHR:    conv.Ptr(150),
 			},
 			user: &model.User{
 				ThresholdPace: 0,
 				MaxHR:         180,
 				RestingHR:     50,
 			},
-			wantIF:  Ptr(0.90),
-			wantTSS: Ptr(81.0),
+			wantIF:  conv.Ptr(0.90),
+			wantTSS: conv.Ptr(81.0),
 		},
 		{
 			name: "Учет RPE (субъективной нагрузки 8/10)",
 			workout: &model.Workouts{
 				Distance: 10,
 				Duration: 3600,
-				AvgHR:    Ptr(150),
-				RPE:      Ptr(8),
+				AvgHR:    conv.Ptr(150),
+				RPE:      conv.Ptr(8),
 			},
 			user: &model.User{
 				ThresholdPace: 0,
 				MaxHR:         180,
 			},
-			wantIF:  Ptr(0.90),
-			wantTSS: Ptr(80.5),
+			wantIF:  conv.Ptr(0.90),
+			wantTSS: conv.Ptr(80.5),
 		},
 		{
 			name: "Клампинг IF сверху (сверхбыстрый спринт)",
@@ -229,8 +230,8 @@ func TestCalculateDerivedMetrics_IF_TSS(t *testing.T) {
 			user: &model.User{
 				ThresholdPace: 4.5,
 			},
-			wantIF:  Ptr(1.30),
-			wantTSS: Ptr(42.3),
+			wantIF:  conv.Ptr(1.30),
+			wantTSS: conv.Ptr(42.3),
 		},
 		{
 			name: "Нулевая длительность",
@@ -290,16 +291,16 @@ func TestCalculateDerivedMetrics_Efficiency(t *testing.T) {
 			workout: &model.Workouts{
 				Distance: 10,
 				Duration: 3000,
-				AvgHR:    Ptr(150),
+				AvgHR:    conv.Ptr(150),
 			},
-			wantEfficiency: Ptr(0.0333333),
+			wantEfficiency: conv.Ptr(0.0333333),
 		},
 		{
 			name: "Нулевой пульс",
 			workout: &model.Workouts{
 				Distance: 10,
 				Duration: 3000,
-				AvgHR:    Ptr(0),
+				AvgHR:    conv.Ptr(0),
 			},
 			wantEfficiency: nil,
 		},
@@ -317,7 +318,7 @@ func TestCalculateDerivedMetrics_Efficiency(t *testing.T) {
 			workout: &model.Workouts{
 				Distance: 0,
 				Duration: 3000,
-				AvgHR:    Ptr(150),
+				AvgHR:    conv.Ptr(150),
 			},
 			wantEfficiency: nil,
 		},
@@ -326,7 +327,7 @@ func TestCalculateDerivedMetrics_Efficiency(t *testing.T) {
 			workout: &model.Workouts{
 				Distance: 10,
 				Duration: 0,
-				AvgHR:    Ptr(150),
+				AvgHR:    conv.Ptr(150),
 			},
 			wantEfficiency: nil,
 		},
@@ -368,7 +369,7 @@ func TestCalculateDerivedMetrics_TE_PTF(t *testing.T) {
 			user: &model.User{
 				RestingHR: 60,
 			},
-			wantTE:    Ptr(2.6),
+			wantTE:    conv.Ptr(2.6),
 			wantFocus: "Aerobic Endurance",
 		},
 		{
@@ -385,7 +386,7 @@ func TestCalculateDerivedMetrics_TE_PTF(t *testing.T) {
 			user: &model.User{
 				RestingHR: 60,
 			},
-			wantTE:    Ptr(5.0),
+			wantTE:    conv.Ptr(5.0),
 			wantFocus: "VO2max / Threshold",
 		},
 		{
@@ -399,7 +400,7 @@ func TestCalculateDerivedMetrics_TE_PTF(t *testing.T) {
 				RestingHR:     60,
 				ThresholdPace: 5.4,
 			},
-			wantTE:    Ptr(2.7),
+			wantTE:    conv.Ptr(2.7),
 			wantFocus: "Aerobic Endurance",
 		},
 		{
@@ -453,7 +454,7 @@ func TestCalculateDerivedMetrics_TE_PTF(t *testing.T) {
 				TimeInHrZone: []int{0, 3600, 0, 0, 0},
 			},
 			user:      &model.User{},
-			wantTE:    Ptr(2.6),
+			wantTE:    conv.Ptr(2.6),
 			wantFocus: "Aerobic Endurance",
 		},
 	}
@@ -490,36 +491,36 @@ func TestCalculateDerivedMetrics_RecoveryTime(t *testing.T) {
 			workout: &model.Workouts{
 				Distance:                5.0,
 				Duration:                1800, // Pace = 6.0
-				AnaerobicTrainingEffect: Ptr(0.0),
+				AnaerobicTrainingEffect: conv.Ptr(0.0),
 			},
 			user: &model.User{
 				ThresholdPace: 4.5, // IF = 4.5 / 6.0 = 0.75
 			},
-			wantRecoveryTime: Ptr(384),
+			wantRecoveryTime: conv.Ptr(384),
 		},
 		{
 			name: "Тяжелая длинная темповая тренировка",
 			workout: &model.Workouts{
 				Distance:                15.0,
 				Duration:                5400, // 90 мин, Pace = 6.0
-				AnaerobicTrainingEffect: Ptr(1.1),
+				AnaerobicTrainingEffect: conv.Ptr(1.1),
 			},
 			user: &model.User{
 				ThresholdPace: 5.7, // IF = 5.7 / 6.0 = 0.95
 			},
-			wantRecoveryTime: Ptr(2122),
+			wantRecoveryTime: conv.Ptr(2122),
 		},
 		{
 			name: "Минимальный лимит (клампинг снизу 6 часов = 360 мин)",
 			workout: &model.Workouts{
 				Distance:                1.0,
 				Duration:                300, // Pace = 5.0
-				AnaerobicTrainingEffect: Ptr(0.0),
+				AnaerobicTrainingEffect: conv.Ptr(0.0),
 			},
 			user: &model.User{
 				ThresholdPace: 3.6, // IF = 3.6 / 5.0 = 0.72
 			},
-			wantRecoveryTime: Ptr(360),
+			wantRecoveryTime: conv.Ptr(360),
 		},
 		{
 			name: "Метрики не рассчитаны (нулевое время)",
@@ -579,15 +580,15 @@ func TestCalculateTrainingEffect(t *testing.T) {
 			name:          "Тренировка в Зоне 2 (аэробная работа)",
 			zones:         []int{0, 3600, 0, 0, 0},
 			duration:      3600,
-			wantAerobic:   Ptr(2.6),
-			wantAnaerobic: Ptr(0.0),
+			wantAerobic:   conv.Ptr(2.6),
+			wantAnaerobic: conv.Ptr(0.0),
 		},
 		{
 			name:          "Тяжелая анаэробная работа в Зонах 4 и 5",
 			zones:         []int{0, 0, 0, 1800, 1800},
 			duration:      3600,
-			wantAerobic:   Ptr(5.0),
-			wantAnaerobic: Ptr(5.0),
+			wantAerobic:   conv.Ptr(5.0),
+			wantAnaerobic: conv.Ptr(5.0),
 		},
 	}
 
@@ -696,9 +697,4 @@ func TestDeterminePrimaryFocus(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
-}
-
-// Helper функция для приведения типа к указателю
-func Ptr[T any](v T) *T {
-	return &v
 }

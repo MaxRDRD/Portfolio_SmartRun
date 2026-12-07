@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package smartrun.analytics.v1;
+
+option go_package = "SmartRun/api/proto/analytics/v1;analyticsv1";
+
+import "google/protobuf/timestamp.proto";
+
+service AnalyticsService {
+    rpc ParseFitStream(stream ParseFitChunkRequest) returns (ParseFitResponse);
+    rpc PredictRaceTimes(PredictRaceRequest) returns (PredictRaceResponse);
+}
+
+message ParseFitChunkRequest{
+    bytes data = 1;
+}
+
+message ParseFitResponse {
+    google.protobuf.Timestamp start_time = 1;
+    double distance = 2;
+    int32 duration = 3;
+    string type_activity = 4;
+    optional int32 avg_hr = 5;
+    optional int32 max_hr = 6;
+    optional int32 avg_cadence = 7;
+    optional int32 max_cadence = 8;
+    optional double  elevation_gain = 9;
+    optional double  elevation_loss = 10;
+    optional int32 calories = 11;
+    optional double  training_load = 12;
+    optional double  training_stress_score = 13;
+    optional double  intensity_factor = 14;
+    optional int32 recovery_time = 15;
+    optional double  vo2max_estimate = 16;
+    optional double  aerobic_training_effect = 17;
+    optional double  anaerobic_training_effect = 18;
+    optional int32 rpe = 19;
+    optional int32 avg_stress = 20;
+    optional int32 sdrr_hrv = 21;
+    optional int32 rmssd_hrv = 22;
+    optional string notes = 23;
+    optional string shoes = 24;
+    repeated int32 time_in_hr_zone_seconds = 25;
+
+    
+}
+
+message PredictRaceRequest{
+    double reference_distance_km = 1;
+    int32 reference_duration_sec = 2;
+}
+
+message PredictRaceResponse {
+    repeated RacePrediction predictions = 1;
+}
+
+message RacePrediction {
+    double distance_km = 1;
+    int32 predicted_duration_sec = 2;
+    double predicted_pace_min_km = 3;
+}

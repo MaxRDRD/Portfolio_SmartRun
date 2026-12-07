@@ -4,30 +4,6 @@ import (
 	"strings"
 )
 
-func toInt32Slice(values []int) []int32 {
-	if len(values) == 0 {
-		return nil
-	}
-
-	out := make([]int32, len(values))
-	for i, v := range values {
-		out[i] = int32(v)
-	}
-	return out
-}
-
-func toIntSlice(values []int32) []int {
-	if len(values) == 0 {
-		return nil
-	}
-
-	out := make([]int, len(values))
-	for i, v := range values {
-		out[i] = int(v)
-	}
-	return out
-}
-
 func defaultWorkoutPreviewImage(typeActivity string) string {
 	activity := strings.ToLower(strings.TrimSpace(typeActivity))
 

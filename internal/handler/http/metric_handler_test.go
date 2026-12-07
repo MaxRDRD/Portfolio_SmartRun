@@ -7,6 +7,7 @@ import (
 	"SmartRun/internal/handler/http/mocks"
 	"SmartRun/internal/model"
 	"SmartRun/pkg/apperrors"
+	"SmartRun/pkg/conv"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -43,7 +44,7 @@ func TestMetricHandler_CreateMetrics(t *testing.T) {
 		},
 		{
 			name:           "400 Bad Request on invalid JSON",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			body:           `{invalid_json}`,
 			mockBehavior:   func(m *mocks.MetricService) {},
 			expectedStatus: http.StatusBadRequest,
@@ -53,7 +54,7 @@ func TestMetricHandler_CreateMetrics(t *testing.T) {
 		},
 		{
 			name:       "400 Bad Request on service error",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			body:       validBody,
 			mockBehavior: func(m *mocks.MetricService) {
 				m.On("CreateMetrics", mock.Anything, mock.MatchedBy(func(m model.Metrics) bool {
@@ -67,7 +68,7 @@ func TestMetricHandler_CreateMetrics(t *testing.T) {
 		},
 		{
 			name:       "201 Created Success",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			body:       validBody,
 			mockBehavior: func(m *mocks.MetricService) {
 				created := &model.Metrics{
@@ -143,7 +144,7 @@ func TestMetricHandler_GetMetrics(t *testing.T) {
 		{
 			name:           "400 Bad Request on invalid 'from' date format",
 			queryURL:       "/api/metrics?from=invalid-date",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			mockBehavior:   func(m *mocks.MetricService) {},
 			expectedStatus: http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -153,7 +154,7 @@ func TestMetricHandler_GetMetrics(t *testing.T) {
 		{
 			name:           "400 Bad Request on invalid 'to' date format",
 			queryURL:       "/api/metrics?from=2026-01-01&to=bad-date",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			mockBehavior:   func(m *mocks.MetricService) {},
 			expectedStatus: http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -163,7 +164,7 @@ func TestMetricHandler_GetMetrics(t *testing.T) {
 		{
 			name:       "404 Not Found on service error",
 			queryURL:   "/api/metrics?from=2026-01-01&to=2026-01-07",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.MetricService) {
 				m.On("GetMetrics", mock.Anything, mock.MatchedBy(func(f dto.MetricsFilter) bool {
 					return f.UserID == 12 && f.From != nil && f.To != nil
@@ -177,7 +178,7 @@ func TestMetricHandler_GetMetrics(t *testing.T) {
 		{
 			name:       "200 Success with valid dates",
 			queryURL:   "/api/metrics?from=2026-01-01&to=2026-01-07",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.MetricService) {
 				expected := &model.Metrics{
 					ID:            101,
@@ -207,7 +208,7 @@ func TestMetricHandler_GetMetrics(t *testing.T) {
 		{
 			name:       "200 Success without dates",
 			queryURL:   "/api/metrics",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.MetricService) {
 				expected := &model.Metrics{
 					ID:            102,
@@ -273,7 +274,7 @@ func TestMetricHandler_GetStoredMetrics(t *testing.T) {
 		},
 		{
 			name:       "404 Not Found on service error",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.MetricService) {
 				m.On("GetAllMetrics", mock.Anything, dto.MetricsFilter{UserID: 12}).
 					Return(nil, apperrors.ErrMetricNotFound).Once()
@@ -285,7 +286,7 @@ func TestMetricHandler_GetStoredMetrics(t *testing.T) {
 		},
 		{
 			name:       "200 Success",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.MetricService) {
 				expected := &model.Metrics{
 					ID:            201,
@@ -361,7 +362,7 @@ func TestMetricHandler_UpdateMetrics(t *testing.T) {
 		{
 			name:           "400 Bad Request on invalid JSON",
 			paramID:        "1",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			body:           `{invalid_json}`,
 			mockBehavior:   func(m *mocks.MetricService) {},
 			expectedStatus: http.StatusBadRequest,
@@ -372,7 +373,7 @@ func TestMetricHandler_UpdateMetrics(t *testing.T) {
 		{
 			name:           "400 Bad Request on invalid 'from' date format",
 			paramID:        "1",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			body:           `{"from": "not_a_date"}`,
 			mockBehavior:   func(m *mocks.MetricService) {},
 			expectedStatus: http.StatusBadRequest,
@@ -383,7 +384,7 @@ func TestMetricHandler_UpdateMetrics(t *testing.T) {
 		{
 			name:           "400 Bad Request on invalid 'to' date format",
 			paramID:        "1",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			body:           `{"from": "2026-01-01", "to": "not_a_date"}`,
 			mockBehavior:   func(m *mocks.MetricService) {},
 			expectedStatus: http.StatusBadRequest,
@@ -394,7 +395,7 @@ func TestMetricHandler_UpdateMetrics(t *testing.T) {
 		{
 			name:           "400 Bad Request on invalid id",
 			paramID:        "abc",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			body:           validBody,
 			mockBehavior:   func(m *mocks.MetricService) {},
 			expectedStatus: http.StatusBadRequest,
@@ -405,7 +406,7 @@ func TestMetricHandler_UpdateMetrics(t *testing.T) {
 		{
 			name:       "404 Not Found on service error",
 			paramID:    "999",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			body:       validBody,
 			mockBehavior: func(m *mocks.MetricService) {
 				m.On("UpdateMetrics", mock.Anything, mock.MatchedBy(func(m model.Metrics) bool {
@@ -420,7 +421,7 @@ func TestMetricHandler_UpdateMetrics(t *testing.T) {
 		{
 			name:       "200 Success",
 			paramID:    "101",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			body:       validBody,
 			mockBehavior: func(m *mocks.MetricService) {
 				updated := &model.Metrics{
@@ -501,7 +502,7 @@ func TestMetricHandler_DeleteMetrics(t *testing.T) {
 		{
 			name:           "400 Bad Request on invalid id",
 			paramID:        "abc",
-			authUserID:     Ptr(int64(12)),
+			authUserID:     conv.Ptr(int64(12)),
 			mockBehavior:   func(m *mocks.MetricService) {},
 			expectedStatus: http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -511,7 +512,7 @@ func TestMetricHandler_DeleteMetrics(t *testing.T) {
 		{
 			name:       "404 Not Found on service error",
 			paramID:    "999",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.MetricService) {
 				m.On("DeleteMetrics", mock.Anything, int64(999), int64(12)).
 					Return(apperrors.ErrMetricNotFound).Once()
@@ -524,7 +525,7 @@ func TestMetricHandler_DeleteMetrics(t *testing.T) {
 		{
 			name:       "204 Success",
 			paramID:    "101",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.MetricService) {
 				m.On("DeleteMetrics", mock.Anything, int64(101), int64(12)).
 					Return(nil).Once()

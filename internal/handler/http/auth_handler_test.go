@@ -6,6 +6,7 @@ import (
 	my_http "SmartRun/internal/handler/http"
 	"SmartRun/internal/handler/http/mocks"
 	"SmartRun/pkg/apperrors"
+	"SmartRun/pkg/conv"
 	"bytes"
 	"encoding/json"
 	"net/http"
@@ -459,7 +460,7 @@ func TestUserHandler_Me(t *testing.T) {
 	}{
 		{
 			name:       "Success 200 OK: returns current user profile",
-			authUserID: Ptr(int64(12)),
+			authUserID: conv.Ptr(int64(12)),
 			mockBehavior: func(m *mocks.AuthService) {
 				m.On("GetUserByID", mock.Anything, int64(12)).
 					Return(&dto.UserResponse{ID: 12, Name: "Maxim", Email: "max@example.com"}, nil).Once()
@@ -506,8 +507,4 @@ func TestUserHandler_Me(t *testing.T) {
 			mockSvc.AssertExpectations(t)
 		})
 	}
-}
-
-func Ptr[T any](v T) *T {
-	return &v
 }

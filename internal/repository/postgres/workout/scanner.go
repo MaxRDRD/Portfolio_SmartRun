@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"SmartRun/internal/model"
+	"SmartRun/pkg/conv"
 	"fmt"
 )
 
@@ -53,6 +54,6 @@ func (r *workoutRepository) scanWorkoutRow(row scanner) (*model.Workouts, error)
 		return nil, fmt.Errorf("scanWorkoutRow: %w", err)
 	}
 
-	workout.TimeInHrZone = toIntSlice(timeInHrZone)
+	workout.TimeInHrZone = conv.IntSlice[int](timeInHrZone)
 	return &workout, nil
 }
