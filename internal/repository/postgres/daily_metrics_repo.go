@@ -152,7 +152,10 @@ func (r *DailyMetricRepo) GetByID(ctx context.Context, id, userID int64) (*model
 		&dailyMetric.Strain,
 	)
 	if err != nil {
-		return nil, apperrors.ErrDailyMetricNotFound
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, apperrors.ErrDailyMetricNotFound
+		}
+		return nil, fmt.Errorf("dailyMetricRepo.GetByID: %w", err)
 	}
 	return &dailyMetric, nil
 }
@@ -169,7 +172,7 @@ func (r *DailyMetricRepo) GetAllByUserID(ctx context.Context, userId int64) ([]m
 	var dailyMetrics []model.DailyMetric
 	rows, err := db.Query(ctx, sql, userId)
 	if err != nil {
-		return nil, apperrors.ErrDailyMetricNotFound
+		return nil, fmt.Errorf("dailyMetricRepo.GetAllByUserID: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -196,9 +199,12 @@ func (r *DailyMetricRepo) GetAllByUserID(ctx context.Context, userId int64) ([]m
 			&dailyMetric.Strain,
 		)
 		if err != nil {
-			return nil, apperrors.ErrDailyMetricNotFound
+			return nil, fmt.Errorf("dailyMetricRepo.GetAllByUserID scan: %w", err)
 		}
 		dailyMetrics = append(dailyMetrics, dailyMetric)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("dailyMetricRepo.GetAllByUserID rows: %w", err)
 	}
 	return dailyMetrics, nil
 }
@@ -209,7 +215,7 @@ func (r *DailyMetricRepo) GetByUserIDAndDate(ctx context.Context, userID int64, 
 	SELECT id, user_id, date, steps, ctl, atl, tsb, fatigue_score, readiness_score,
 	body_battery_avg, total_calories, sleep_score, sleep_hours, stress_avg, recommendation, updated_at, streak_days, monotony, strain
 	FROM daily_metrics
-	WHERE user_id = $1 AND DATE(date) = DATE($2)
+	WHERE user_id = $1 AND date = $2::date
 	LIMIT 1
 	`
 	db := r.getDB(ctx)

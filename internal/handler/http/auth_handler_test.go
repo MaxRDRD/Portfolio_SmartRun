@@ -180,9 +180,10 @@ func TestUserHandler_Login(t *testing.T) {
 			body:        validBody,
 			mockBehavior: func(m *mocks.AuthService) {
 				expected := &dto.AuthResult{
-					AccessToken:  "",
-					RefreshToken: "mock-refresh-token",
-					ExpiresIn:    900,
+					AccessToken:     "",
+					RefreshToken:    "",
+					Pending2FAToken: "mock-pending-2fa-token",
+					ExpiresIn:       0,
 					User: &dto.UserResponse{
 						ID:          12,
 						Name:        "Maxim",
@@ -207,10 +208,20 @@ func TestUserHandler_Login(t *testing.T) {
 				assert.Contains(t, res.Message, "2FA required")
 
 				cookies := rec.Result().Cookies()
-				require.Len(t, cookies, 1)
-				assert.Equal(t, "refresh_token", cookies[0].Name)
-				assert.Equal(t, "mock-refresh-token", cookies[0].Value)
-				assert.True(t, cookies[0].HttpOnly)
+				cookieMap := make(map[string]*http.Cookie, len(cookies))
+				for _, c := range cookies {
+					cookieMap[c.Name] = c
+				}
+				// refresh_token должен быть очищен (MaxAge: -1), а не выдан!
+				require.Contains(t, cookieMap, "refresh_token")
+				assert.Equal(t, -1, cookieMap["refresh_token"].MaxAge)
+				assert.Empty(t, cookieMap["refresh_token"].Value)
+
+				// Вместо него ставится короткоживущий pending_2fa_token
+				require.Contains(t, cookieMap, "pending_2fa_token")
+				assert.Equal(t, "mock-pending-2fa-token", cookieMap["pending_2fa_token"].Value)
+				assert.True(t, cookieMap["pending_2fa_token"].HttpOnly)
+				assert.Equal(t, "/", cookieMap["pending_2fa_token"].Path)
 			},
 		},
 		{
@@ -296,11 +307,12 @@ func TestUserHandler_Refresh(t *testing.T) {
 				assert.Equal(t, 900, res.ExpiresIn)
 				assert.Equal(t, "ok", res.Message)
 
-				// 2. Проверяем новую куку в ответе
+				// 2. Проверяем новую куку в ответе (Path обязан быть "/" для консистентности с Login/Logout)
 				cookies := rec.Result().Cookies()
 				require.Len(t, cookies, 1)
 				assert.Equal(t, "refresh_token", cookies[0].Name)
 				assert.Equal(t, "new-refresh-token-456", cookies[0].Value)
+				assert.Equal(t, "/", cookies[0].Path)
 				assert.True(t, cookies[0].HttpOnly)
 				assert.Equal(t, http.SameSiteStrictMode, cookies[0].SameSite)
 			},

@@ -18,17 +18,21 @@ type AICoach interface {
 
 type geminiCoach struct {
 	client *genai.Client
+	model  string
 }
 
 var _ AICoach = (*geminiCoach)(nil)
 
 // NewGeminiCoach инициализирует клиент Gemini (требует переменную окружения GEMINI_API_KEY)
-func NewGeminiCoach(ctx context.Context) (AICoach, error) {
+func NewGeminiCoach(ctx context.Context, modelName string) (AICoach, error) {
+	if modelName == "" {
+		modelName = "gemini-2.5-flash"
+	}
 	client, err := genai.NewClient(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("ошибка создания клиента gemini: %w", err)
 	}
-	return &geminiCoach{client: client}, nil
+	return &geminiCoach{client: client, model: modelName}, nil
 }
 
 func (c *geminiCoach) GenerateAdvice(ctx context.Context, metric *model.DailyMetric, recentWorkouts []model.Workouts) (string, error) {
@@ -71,7 +75,7 @@ func (c *geminiCoach) GenerateAdvice(ctx context.Context, metric *model.DailyMet
 	llmCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	resp, err := c.client.Models.GenerateContent(llmCtx, "gemini-3.7-flash", genai.Text(prompt), nil)
+	resp, err := c.client.Models.GenerateContent(llmCtx, c.model, genai.Text(prompt), nil)
 	if err != nil {
 		log.Error("ошибка при обращении к Gemini API", "error", err)
 		return "", fmt.Errorf("GenerateAdvice: %w", err)

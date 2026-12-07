@@ -47,7 +47,7 @@ func (m *AuthMiddleware) JWT(next http.Handler) http.Handler {
 				return []byte(m.secret), nil
 			})
 
-		if err != nil || !token.Valid {
+		if err != nil || !token.Valid || claims.TokenType == auth.TokenType2FAPending {
 			response.SendUnauthorized(w, "invalid token")
 			return
 		}

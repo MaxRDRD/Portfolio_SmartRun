@@ -9,4 +9,5 @@ cover
 coverage
 frontend/node_modules
 frontend/.vite
+vendor/
 

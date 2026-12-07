@@ -78,17 +78,34 @@ func (r *outboxEventRepository) Add(ctx context.Context, event *model.OutboxEven
 func (r *outboxEventRepository) FetchPending(ctx context.Context, batchSize int) ([]model.OutboxEvent, error) {
 	db := r.getDB(ctx)
 
+	// Атомарный Lease-захват пачки (кластерно-безопасный для N реплик):
+	// переводим выбранные строки в PROCESSING с арендой на 2 минуты.
+	// Если реплика упадет по SIGKILL до MarkAsPublished, через 2 минуты другая реплика подхватит зависшее событие.
 	query := `
-		SELECT 
-			id, event_type, exchange_name, routing_key, payload, 
-			status, retry_count, max_retries, last_error, scheduled_at, created_at, processed_at
-		FROM outbox_events
-		WHERE status IN ('PENDING', 'FAILED') 
-		  AND retry_count < max_retries 
-		  AND scheduled_at <= NOW()
-		ORDER BY id ASC
-		LIMIT $1
-		FOR UPDATE SKIP LOCKED;
+		WITH batch AS (
+			SELECT id
+			FROM outbox_events
+			WHERE (
+				status IN ('PENDING', 'FAILED')
+				AND retry_count < max_retries
+				AND scheduled_at <= NOW()
+			) OR (
+				status = 'PROCESSING'
+				AND retry_count < max_retries
+				AND scheduled_at <= NOW()
+			)
+			ORDER BY id ASC
+			LIMIT $1
+			FOR UPDATE SKIP LOCKED
+		)
+		UPDATE outbox_events o
+		SET status = 'PROCESSING',
+		    scheduled_at = NOW() + INTERVAL '2 minutes'
+		FROM batch
+		WHERE o.id = batch.id
+		RETURNING o.id, o.event_type, o.exchange_name, o.routing_key, o.payload,
+		          o.status, o.retry_count, o.max_retries, o.last_error,
+		          o.scheduled_at, o.created_at, o.processed_at;
 	`
 
 	rows, err := db.Query(ctx, query, batchSize)
@@ -171,4 +188,23 @@ func (r *outboxEventRepository) MarkAsFailed(ctx context.Context, id int64, errS
 	}
 
 	return nil
+}
+
+// DeletePublishedOlderThan удаляет старые уже опубликованные события (Retention Policy)
+func (r *outboxEventRepository) DeletePublishedOlderThan(ctx context.Context, olderThan time.Duration) (int64, error) {
+	db := r.getDB(ctx)
+
+	cutoff := time.Now().UTC().Add(-olderThan)
+	query := `
+		DELETE FROM outbox_events
+		WHERE status = 'PUBLISHED'
+		  AND processed_at < $1;
+	`
+
+	cmdTag, err := db.Exec(ctx, query, cutoff)
+	if err != nil {
+		return 0, fmt.Errorf("outboxRepo.DeletePublishedOlderThan: %w", err)
+	}
+
+	return cmdTag.RowsAffected(), nil
 }

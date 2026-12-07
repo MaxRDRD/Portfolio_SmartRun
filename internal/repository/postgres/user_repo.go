@@ -143,9 +143,7 @@ func (r *userRepository) GetUserByEmail(ctx context.Context, email string) (*mod
 			return nil, fmt.Errorf("GetUserByEmail: %w", err)
 		}
 
-		if _, marshalErr := json.Marshal(&user); marshalErr == nil {
-			r.cacheSetWithJitter(ctx, key, &user, 30*time.Minute)
-		}
+		r.cacheSetWithJitter(ctx, key, &user, 30*time.Minute)
 
 		return &user, nil
 	})
@@ -153,7 +151,9 @@ func (r *userRepository) GetUserByEmail(ctx context.Context, email string) (*mod
 		return nil, fmt.Errorf("GetUserByEmail: %w", err)
 	}
 
-	return res.(*model.User), nil
+	// Возвращаем копию структуры, чтобы конкурентные вызовы singleflight не делили один указатель (защита от data race)
+	userCopy := *res.(*model.User)
+	return &userCopy, nil
 }
 
 func (r *userRepository) GetUserByID(ctx context.Context, id int64) (*model.User, error) {
@@ -208,9 +208,7 @@ func (r *userRepository) GetUserByID(ctx context.Context, id int64) (*model.User
 			return nil, fmt.Errorf("GetUserByID: %w", err)
 		}
 
-		if _, marshalErr := json.Marshal(&user); marshalErr == nil {
-			r.cacheSetWithJitter(ctx, key, &user, 30*time.Minute)
-		}
+		r.cacheSetWithJitter(ctx, key, &user, 30*time.Minute)
 
 		return &user, nil
 	})
@@ -218,7 +216,9 @@ func (r *userRepository) GetUserByID(ctx context.Context, id int64) (*model.User
 		return nil, fmt.Errorf("GetUserByID: %w", err)
 	}
 
-	return res.(*model.User), nil
+	// Возвращаем копию структуры для защиты от data race между конкурентными горутинами singleflight
+	userCopy := *res.(*model.User)
+	return &userCopy, nil
 }
 
 func (r *userRepository) GetEmailByID(ctx context.Context, id int64) (string, error) {

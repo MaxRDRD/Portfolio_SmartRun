@@ -13,6 +13,7 @@ import (
 	"github.com/wneessen/go-mail"
 )
 
+//go:embed reset_password.html
 var templates embed.FS
 
 type EmailService interface {
@@ -117,7 +118,7 @@ SmartRun Team`, userName, resetLink)
 	msg.SetBodyString(mail.TypeTextPlain, plainText)
 
 	// HTML версия (если шаблон существует)
-	tmpl, err := template.ParseFS(templates, "templates/reset_password.html")
+	tmpl, err := template.ParseFS(templates, "reset_password.html")
 	if err == nil {
 		var htmlBody bytes.Buffer
 		data := struct {

@@ -50,7 +50,7 @@ func main() {
 }
 
 func run(ctx context.Context, log *slog.Logger, cfg *config.Config) error {
-	pool, err := db.NewPool(ctx, cfg.Postgres.ConnString())
+	pool, err := db.NewPool(ctx, cfg.Postgres)
 	if err != nil {
 		log.Error("failed to create database pool", "error", err,
 			"stack", string(debug.Stack()))
@@ -140,28 +140,28 @@ func run(ctx context.Context, log *slog.Logger, cfg *config.Config) error {
 
 	processedEventRepo := postgres.NewProcessedEventRepository(pool)
 
-	if workerPool, poolErr := worker.NewWorkerPool(rabbitURL); poolErr != nil {
+	if workerPool, poolErr := worker.NewWorkerPool(rabbitURL, log); poolErr != nil {
 		log.Warn("rabbitmq worker pool unavailable, background workers disabled", "error", poolErr)
 	} else {
 		defer workerPool.Close()
 
-		metricsWorker := worker.NewIdempotentWorker("metrics_worker", processedEventRepo, worker.NewMetricsWorker(workoutService), log)
+		metricsWorker := worker.NewIdempotentWorker("metrics_worker", processedEventRepo, worker.NewMetricsWorker(workoutService, log), log)
 		if err = workerPool.StartConsumer(rabbitmq.MetricsQueue, metricsWorker); err != nil {
 			log.Error("failed to start metrics worker", "error", err)
 			return err
 		}
 
-		emailWorker := worker.NewIdempotentWorker("email_worker", processedEventRepo, worker.NewEmailWorker(emailService), log)
+		emailWorker := worker.NewIdempotentWorker("email_worker", processedEventRepo, worker.NewEmailWorker(emailService, log), log)
 		if err = workerPool.StartConsumer(rabbitmq.PasswordResetQueue, emailWorker); err != nil {
 			log.Error("failed to start email worker", "error", err)
 			return err
 		}
 
-		aiCoach, err := llm.NewGeminiCoach(context.Background())
+		aiCoach, err := llm.NewGeminiCoach(context.Background(), cfg.AI.GeminiModel)
 		if err != nil {
 			log.Warn("failed to initialize AI coach, advice generation will be disabled", "error", err)
 		} else {
-			aiCoachWorker := worker.NewIdempotentWorker("ai_coach_worker", processedEventRepo, worker.NewAICoachWorker(aiCoach, dailyMetricsService, workoutService), log)
+			aiCoachWorker := worker.NewIdempotentWorker("ai_coach_worker", processedEventRepo, worker.NewAICoachWorker(aiCoach, dailyMetricsService, workoutService, log), log)
 			if err = workerPool.StartConsumer(rabbitmq.AICoachQueue, aiCoachWorker); err != nil {
 				log.Error("failed to start ai coach worker", "error", err)
 			}
@@ -181,10 +181,22 @@ func run(ctx context.Context, log *slog.Logger, cfg *config.Config) error {
 	job, err := s.NewJob(
 		gocron.DailyJob(1, gocron.NewAtTimes(gocron.NewAtTime(3, 0, 0))), // Каждый день в 3:00
 		gocron.NewTask(func() {
-			err = sessionRepo.CleanupExpiredSessions(context.Background())
-			if err != nil {
-				log.Error("cleanup error:", "error", err,
+			bgCtx := context.Background()
+			if err := sessionRepo.CleanupExpiredSessions(bgCtx); err != nil {
+				log.Error("cleanup expired sessions error", "error", err,
 					"stack", string(debug.Stack()))
+			}
+			// Retention Policy: удаляем опубликованные события outbox старше 7 дней
+			if deleted, err := outboxRepo.DeletePublishedOlderThan(bgCtx, 7*24*time.Hour); err != nil {
+				log.Error("cleanup published outbox events error", "error", err)
+			} else if deleted > 0 {
+				log.Info("cleaned up old published outbox events", "deleted_count", deleted)
+			}
+			// Retention Policy: удаляем записи дедупликации старше 30 дней
+			if deleted, err := processedEventRepo.DeleteOlderThan(bgCtx, 30*24*time.Hour); err != nil {
+				log.Error("cleanup processed events error", "error", err)
+			} else if deleted > 0 {
+				log.Info("cleaned up old processed events", "deleted_count", deleted)
 			}
 		}),
 	)

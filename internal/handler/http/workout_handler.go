@@ -36,9 +36,10 @@ func (h *WorkoutHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	const maxUploadSize = 5 * 1024 * 1024 // 5 МБ — больше FIT-файлов почти не бывает
-
-	r.Body = http.MaxBytesReader(w, r.Body, maxUploadSize)
+	const (
+		maxJSONSize   = 1 * 1024 * 1024 // 1 МБ для JSON
+		maxUploadSize = 5 * 1024 * 1024 // 5 МБ для бинарных FIT-файлов
+	)
 	defer r.Body.Close()
 
 	contentType := r.Header.Get("Content-Type")
@@ -47,6 +48,7 @@ func (h *WorkoutHandler) Create(w http.ResponseWriter, r *http.Request) {
 	var err error
 
 	if strings.HasPrefix(contentType, "application/json") {
+		r.Body = http.MaxBytesReader(w, r.Body, maxJSONSize)
 		var req dto.CreateRequest
 		dec := json.NewDecoder(r.Body)
 		dec.DisallowUnknownFields()
@@ -64,10 +66,16 @@ func (h *WorkoutHandler) Create(w http.ResponseWriter, r *http.Request) {
 	} else if contentType == "" ||
 		strings.HasPrefix(contentType, "application/octet-stream") ||
 		strings.HasPrefix(contentType, "application/vnd.garmin.fit") {
-		// Загрузка FIT файла как бинарного потока
+		// Загрузка FIT файла как бинарного потока (до 5 МБ)
+		r.Body = http.MaxBytesReader(w, r.Body, maxUploadSize)
 		var data []byte
 		data, err = io.ReadAll(r.Body)
 		if err != nil {
+			var maxBytesErr *http.MaxBytesError
+			if errors.As(err, &maxBytesErr) {
+				response.SendError(w, r, err)
+				return
+			}
 			log.Warn("workouts/create: failed to read fit file", "error", err)
 			response.SendBadRequest(w, "failed to read file")
 			return

@@ -44,6 +44,7 @@ func setupAuthTest(t *testing.T) (
 	cfg := config.AuthConfig{
 		AccessTokenTTL:  15 * time.Minute,
 		RefreshTokenTTL: 7 * 24 * time.Hour,
+		JWTSecret:       "test-secret-key-32-bytes-long-1234",
 		PublicURL:       "http://localhost:3000",
 	}
 
@@ -180,13 +181,10 @@ func TestAuthService_Login(t *testing.T) {
 		totpRepo.AssertExpectations(t)
 	})
 
-	t.Run("success with 2fa enabled flag in response", func(t *testing.T) {
-		svc, userRepo, sessionRepo, totpRepo, _, _, txManager, _ := setupAuthTest(t)
+	t.Run("success with 2fa enabled returns pending token without session", func(t *testing.T) {
+		svc, userRepo, sessionRepo, totpRepo, _, _, _, _ := setupAuthTest(t)
 
 		userRepo.On("GetUserByEmail", ctx, "runner@example.com").Return(user, nil)
-		txManager.On("WithTransaction", ctx, mock.Anything).Return(nil)
-		sessionRepo.On("DeleteAllSessionsForUser", ctx, int64(101)).Return(nil)
-		sessionRepo.On("CreateSession", ctx, mock.Anything).Return(nil)
 		totpRepo.On("IsTOTPEnabled", ctx, int64(101)).Return(true, nil)
 
 		req := dto.LoginRequest{
@@ -198,6 +196,19 @@ func TestAuthService_Login(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, res)
 		assert.True(t, res.User.TOTPEnabled)
+		assert.Empty(t, res.AccessToken)
+		assert.Empty(t, res.RefreshToken)
+		assert.NotEmpty(t, res.Pending2FAToken)
+
+		// Проверяем, что pending токен валидируется для 2FA
+		uid, valErr := svc.Validate2FAPendingToken(res.Pending2FAToken)
+		require.NoError(t, valErr)
+		assert.Equal(t, int64(101), uid)
+
+		// Сессия НЕ должна создаваться до прохождения 2FA (защита от обхода через /refresh)
+		sessionRepo.AssertNotCalled(t, "CreateSession", mock.Anything, mock.Anything)
+		userRepo.AssertExpectations(t)
+		totpRepo.AssertExpectations(t)
 	})
 
 	t.Run("invalid password", func(t *testing.T) {
@@ -474,6 +485,7 @@ func TestAuthService_TOTP(t *testing.T) {
 		svc, _, sessionRepo, _, _, _, txManager, _ := setupAuthTest(t)
 
 		txManager.On("WithTransaction", ctx, mock.Anything).Return(nil)
+		sessionRepo.On("DeleteAllSessionsForUser", ctx, int64(10)).Return(nil)
 		sessionRepo.On("CreateSession", ctx, mock.MatchedBy(func(s *model.Session) bool {
 			return s.UserId == 10 && !s.Revoked
 		})).Return(nil)
@@ -494,14 +506,15 @@ func TestAuthService_PasswordReset(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("RequestPasswordReset success", func(t *testing.T) {
-		svc, userRepo, _, _, pwResetRepo, _, _, publisher := setupAuthTest(t)
+		svc, userRepo, _, _, pwResetRepo, _, txManager, publisher := setupAuthTest(t)
 
 		userRepo.On("GetUserByEmail", ctx, "reset@example.com").Return(&model.User{
 			ID:    55,
 			Email: "reset@example.com",
 			Name:  "Reset User",
 		}, nil)
-		pwResetRepo.On("CreateResetToken", ctx, int64(55), mock.AnythingOfType("string"), mock.AnythingOfType("time.Time")).Return(nil)
+		txManager.On("WithTransaction", ctx, mock.Anything).Return(nil)
+		pwResetRepo.On("CreateResetToken", mock.Anything, int64(55), mock.AnythingOfType("string"), mock.AnythingOfType("time.Time")).Return(nil)
 		publisher.On("PublishPasswordReset", mock.Anything, mock.MatchedBy(func(e broker.PasswordResetEvent) bool {
 			return e.To == "reset@example.com" && e.UserName == "Reset User" && e.ResetLink != ""
 		})).Return(nil)
@@ -510,6 +523,7 @@ func TestAuthService_PasswordReset(t *testing.T) {
 		require.NoError(t, err)
 
 		userRepo.AssertExpectations(t)
+		txManager.AssertExpectations(t)
 		pwResetRepo.AssertExpectations(t)
 		publisher.AssertExpectations(t)
 	})

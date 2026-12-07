@@ -38,6 +38,7 @@ type AuthService interface {
 	ValidateResetToken(ctx context.Context, token string) (int64, error) // возвращает userID если токен валиден
 	PerformPasswordReset(ctx context.Context, userID int64, newPassword string, resetToken string) error
 	GetSessionByHash(ctx context.Context, tokenHash string) (*model.Session, error) // для Verify2FA
+	Validate2FAPendingToken(token string) (int64, error)
 }
 
 type authService struct {
@@ -147,7 +148,7 @@ func (s *authService) Register(ctx context.Context, req dto.RegisterRequest) (*d
 			return fmt.Errorf("Register: %w", err)
 		}
 
-		accessToken, err := auth.GenerateAccessToken(user.ID, s.cfg.AccessTokenTTL)
+		accessToken, err := auth.GenerateAccessToken(user.ID, s.cfg.AccessTokenTTL, s.cfg.JWTSecret)
 		if err != nil {
 			return fmt.Errorf("Register: %w", err)
 		}
@@ -209,6 +210,39 @@ func (s *authService) Login(ctx context.Context, req dto.LoginRequest) (*dto.Aut
 		return nil, apperrors.ErrInvalidCredentials
 	}
 
+	enabled, err := s.totpRepo.IsTOTPEnabled(ctx, user.ID)
+	if err != nil {
+		return nil, fmt.Errorf("Login: %w", err)
+	}
+
+	userResp := &dto.UserResponse{
+		ID:            user.ID,
+		Email:         user.Email,
+		Name:          user.Name,
+		TOTPEnabled:   enabled,
+		Gender:        user.Gender,
+		Age:           user.Age,
+		WeightKg:      user.WeightKg,
+		HeightCm:      user.HeightCm,
+		RestingHR:     user.RestingHR,
+		MaxHR:         user.MaxHR,
+		WeeklyRuns:    user.WeeklyRuns,
+		ThresholdPace: user.ThresholdPace,
+	}
+
+	// Если 2FA включена: НЕ создаём refresh-сессию и НЕ выдаём access token (защита от обхода 2FA через /refresh)
+	if enabled {
+		pendingToken, err := auth.Generate2FAPendingToken(user.ID, 5*time.Minute, s.cfg.JWTSecret)
+		if err != nil {
+			return nil, fmt.Errorf("Login: %w", err)
+		}
+		log.Info("auth service: login requires 2fa", "user_id", user.ID, "email", user.Email)
+		return &dto.AuthResult{
+			Pending2FAToken: pendingToken,
+			User:            userResp,
+		}, nil
+	}
+
 	var result *dto.AuthResult
 
 	err = s.txManager.WithTransaction(ctx, func(ctx context.Context) error {
@@ -225,12 +259,7 @@ func (s *authService) Login(ctx context.Context, req dto.LoginRequest) (*dto.Aut
 			return fmt.Errorf("Login: %w", err)
 		}
 
-		enabled, err := s.totpRepo.IsTOTPEnabled(ctx, user.ID)
-		if err != nil {
-			return fmt.Errorf("Login: %w", err)
-		}
-
-		accessToken, err := auth.GenerateAccessToken(user.ID, s.cfg.AccessTokenTTL)
+		accessToken, err := auth.GenerateAccessToken(user.ID, s.cfg.AccessTokenTTL, s.cfg.JWTSecret)
 		if err != nil {
 			return fmt.Errorf("Login: %w", err)
 		}
@@ -239,20 +268,7 @@ func (s *authService) Login(ctx context.Context, req dto.LoginRequest) (*dto.Aut
 			AccessToken:  accessToken,
 			ExpiresIn:    int(s.cfg.AccessTokenTTL.Seconds()),
 			RefreshToken: refreshToken,
-			User: &dto.UserResponse{
-				ID:            user.ID,
-				Email:         user.Email,
-				Name:          user.Name,
-				TOTPEnabled:   enabled,
-				Gender:        user.Gender,
-				Age:           user.Age,
-				WeightKg:      user.WeightKg,
-				HeightCm:      user.HeightCm,
-				RestingHR:     user.RestingHR,
-				MaxHR:         user.MaxHR,
-				WeeklyRuns:    user.WeeklyRuns,
-				ThresholdPace: user.ThresholdPace,
-			},
+			User:         userResp,
 		}
 		return nil
 	})
@@ -421,7 +437,7 @@ func (s *authService) Refresh(ctx context.Context, refreshToken string) (*dto.Au
 		}
 
 		//  Генерируем новый access-токен
-		newAccess, err := auth.GenerateAccessToken(userID, s.cfg.AccessTokenTTL)
+		newAccess, err := auth.GenerateAccessToken(userID, s.cfg.AccessTokenTTL, s.cfg.JWTSecret)
 		if err != nil {
 			return fmt.Errorf("Refresh: %w", err)
 		}
@@ -495,6 +511,9 @@ func (s *authService) IssueTokensAfter2FA(ctx context.Context, userID int64) (*d
 	}
 
 	err = s.txManager.WithTransaction(ctx, func(ctx context.Context) error {
+		if err := s.sessionRepo.DeleteAllSessionsForUser(ctx, userID); err != nil {
+			return fmt.Errorf("IssueTokensAfter2FA: %w", err)
+		}
 		if err := s.sessionRepo.CreateSession(ctx, session); err != nil {
 			return fmt.Errorf("IssueTokensAfter2FA: %w", err)
 		}
@@ -504,7 +523,7 @@ func (s *authService) IssueTokensAfter2FA(ctx context.Context, userID int64) (*d
 		return nil, err
 	}
 
-	accessToken, err := auth.GenerateAccessToken(userID, s.cfg.AccessTokenTTL)
+	accessToken, err := auth.GenerateAccessToken(userID, s.cfg.AccessTokenTTL, s.cfg.JWTSecret)
 	if err != nil {
 		return nil, fmt.Errorf("IssueTokensAfter2FA: %w", err)
 	}
@@ -517,6 +536,10 @@ func (s *authService) IssueTokensAfter2FA(ctx context.Context, userID int64) (*d
 	}
 
 	return res, nil
+}
+
+func (s *authService) Validate2FAPendingToken(token string) (int64, error) {
+	return auth.Validate2FAPendingToken(token, s.cfg.JWTSecret)
 }
 
 func (s *authService) createSession(userID int64) (string, *model.Session, error) {
@@ -554,24 +577,32 @@ func (s *authService) RequestPasswordReset(ctx context.Context, email string) er
 
 	expiresAt := time.Now().UTC().Add(60 * time.Minute) // 1 час — типично
 
-	err = s.passwordResetRepo.CreateResetToken(ctx, user.ID, tokenHash, expiresAt)
+	err = s.txManager.WithTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.passwordResetRepo.CreateResetToken(txCtx, user.ID, tokenHash, expiresAt); err != nil {
+			return fmt.Errorf("RequestPasswordReset: %w", err)
+		}
+
+		publicURL := s.cfg.PublicURL
+		if publicURL == "" {
+			publicURL = "http://localhost:3000"
+		}
+		resetLink := fmt.Sprintf("%s/reset-password?token=%s", publicURL, token)
+		// Сохраняем событие в outbox в рамках той же транзакции БД (txCtx)
+		event := broker.PasswordResetEvent{
+			To:        user.Email,
+			ResetLink: resetLink,
+			UserName:  user.Name,
+		}
+		if err := s.publisher.PublishPasswordReset(txCtx, event); err != nil {
+			return fmt.Errorf("RequestPasswordReset: %w", err)
+		}
+		return nil
+	})
+
 	if err != nil {
 		return fmt.Errorf("RequestPasswordReset: %w", err)
 	}
-
-	publicURL := s.cfg.PublicURL
-	if publicURL == "" {
-		publicURL = "http://localhost:3000"
-	}
-	resetLink := fmt.Sprintf("%s/reset-password?token=%s", publicURL, token)
-	// Отправляем событие в брокер сообщений для асинхронной отправки
-	event := broker.PasswordResetEvent{
-		To:        user.Email,
-		ResetLink: resetLink,
-		UserName:  user.Name,
-	}
-	// context.WithoutCancel предотвращает отмену публикации при обрыве соединения клиентом
-	return s.publisher.PublishPasswordReset(context.WithoutCancel(ctx), event)
+	return nil
 }
 
 // ValidateResetToken проверяет валидность токена сброса пароля

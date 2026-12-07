@@ -2,6 +2,7 @@ services:
   db:
     image: postgres:16-alpine
     container_name: smartrun-portfolio-db
+    restart: unless-stopped
     environment:
       POSTGRES_DB: smartrun
       POSTGRES_USER: smartrun
@@ -19,17 +20,22 @@ services:
   redis:
     image: redis:7-alpine
     container_name: smartrun-portfolio-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 10
+    volumes:
+      - smartrun-redis-data:/data
     ports:
       - "6379:6379"
 
   rabbitmq:
     image: rabbitmq:3-management-alpine
     container_name: smartrun-portfolio-rabbitmq
+    restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: smartrun
       RABBITMQ_DEFAULT_PASS: smartrun
@@ -38,6 +44,8 @@ services:
       interval: 5s
       timeout: 10s
       retries: 10
+    volumes:
+      - smartrun-rabbitmq-data:/var/lib/rabbitmq
     ports:
       - "5672:5672"
       - "15672:15672"
@@ -57,6 +65,7 @@ services:
     build:
       context: .
     container_name: smartrun-portfolio-app
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
@@ -70,8 +79,14 @@ services:
       CONN_STRING: postgres://smartrun:smartrun@db:5432/smartrun?sslmode=disable
       REDIS_URL: redis://redis:6379
       RABBITMQ_URL: amqp://smartrun:smartrun@rabbitmq:5672/
-      JWT_SECRET: dev-only-super-secret-change-me
-      APP_PUBLIC_URL: http://localhost:8080
+      JWT_SECRET: ${JWT_SECRET:-dev-only-super-secret-change-me}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8080}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     volumes:
       - ./frontend/dist:/app/frontend/dist:ro
     ports:
@@ -79,3 +94,5 @@ services:
 
 volumes:
   smartrun-postgres-data:
+  smartrun-redis-data:
+  smartrun-rabbitmq-data:

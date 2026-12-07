@@ -42,6 +42,7 @@ func (r *workoutRepository) scanWorkoutRow(row scanner) (*model.Workouts, error)
 		&timeInHrZone,
 		&workout.RecoveryTime,
 		&workout.RPE,
+		&workout.Feel,
 		&workout.Efficiency,
 		&workout.PrimaryTrainingFocus,
 		&workout.ElevationLoss,

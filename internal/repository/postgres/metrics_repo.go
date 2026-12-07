@@ -26,6 +26,13 @@ func NewMetricsRepository(db repository.DB, cache cache.Cache) repository.Metric
 	return &metricsRepository{db: db, cache: cache}
 }
 
+func (r *metricsRepository) getDB(ctx context.Context) repository.DB {
+	if tx, ok := GetTx(ctx); ok {
+		return tx
+	}
+	return r.db
+}
+
 func (r *metricsRepository) cachedStoredKey(userID int64) string {
 	return fmt.Sprintf("metrics:stored:%d", userID)
 }
@@ -48,7 +55,8 @@ func (r *metricsRepository) CreateMetrics(ctx context.Context, metrics model.Met
 	VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 	RETURNING id
 	`
-	err := r.db.QueryRow(ctx, sqlQuery, metrics.UserID, metrics.TotalWorkouts, metrics.TotalDistance, metrics.TotalDuration, metrics.AvgPace, metrics.From, metrics.To, metrics.TotalCalories).Scan(&metrics.ID)
+	db := r.getDB(ctx)
+	err := db.QueryRow(ctx, sqlQuery, metrics.UserID, metrics.TotalWorkouts, metrics.TotalDistance, metrics.TotalDuration, metrics.AvgPace, metrics.From, metrics.To, metrics.TotalCalories).Scan(&metrics.ID)
 	if err != nil {
 		return nil, fmt.Errorf("create metrics: %w", err)
 	}
@@ -74,7 +82,8 @@ func (r *metricsRepository) GetMetricsByID(ctx context.Context, filter dto.Metri
 	var totalDuration int
 	var totalCalories int64
 
-	err := r.db.QueryRow(ctx, sqlQuery, filter.UserID, filter.From, filter.To).Scan(
+	db := r.getDB(ctx)
+	err := db.QueryRow(ctx, sqlQuery, filter.UserID, filter.From, filter.To).Scan(
 		&totalWorkouts,
 		&totalDistance,
 		&totalDuration,
@@ -124,7 +133,8 @@ func (r *metricsRepository) UpdateMetrics(ctx context.Context, metrics model.Met
 	 total_calories = $7
 	WHERE id = $8 AND user_id = $9
 	`
-	tag, err := r.db.Exec(ctx, sqlQuery,
+	db := r.getDB(ctx)
+	tag, err := db.Exec(ctx, sqlQuery,
 		metrics.TotalWorkouts,
 		metrics.TotalDistance,
 		metrics.TotalDuration,
@@ -138,7 +148,7 @@ func (r *metricsRepository) UpdateMetrics(ctx context.Context, metrics model.Met
 		return nil, fmt.Errorf("update metrics: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return nil, fmt.Errorf("update metrics: no rows affected")
+		return nil, apperrors.ErrMetricNotFound
 	}
 	r.invalidateStoredCache(ctx, metrics.UserID)
 	return &metrics, nil
@@ -148,12 +158,13 @@ func (r *metricsRepository) DeleteMetrics(ctx context.Context, id int64, userID 
 	sqlQuery := `
 	DELETE FROM metrics WHERE id = $1 AND user_id = $2
 	`
-	tag, err := r.db.Exec(ctx, sqlQuery, id, userID)
+	db := r.getDB(ctx)
+	tag, err := db.Exec(ctx, sqlQuery, id, userID)
 	if err != nil {
 		return fmt.Errorf("delete metrics: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("delete metrics: no rows affected")
+		return apperrors.ErrMetricNotFound
 	}
 	r.invalidateStoredCache(ctx, userID)
 	return nil
@@ -186,7 +197,8 @@ func (r *metricsRepository) GetAllMetricsByID(ctx context.Context, filter dto.Me
 		var metrics model.Metrics
 		var fromDate time.Time
 		var toDate time.Time
-		err := r.db.QueryRow(ctx, sqlQuery, filter.UserID).Scan(
+		db := r.getDB(ctx)
+		err := db.QueryRow(ctx, sqlQuery, filter.UserID).Scan(
 			&metrics.ID,
 			&metrics.UserID,
 			&metrics.TotalWorkouts,
@@ -212,6 +224,7 @@ func (r *metricsRepository) GetAllMetricsByID(ctx context.Context, filter dto.Me
 	if err != nil {
 		return nil, fmt.Errorf("GetAllMetricsByID: %w", err)
 	}
-	return res.(*model.Metrics), nil
+	mCopy := *res.(*model.Metrics)
+	return &mCopy, nil
 
 }

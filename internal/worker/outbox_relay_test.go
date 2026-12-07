@@ -43,6 +43,11 @@ func (m *MockOutboxRepository) MarkAsFailed(ctx context.Context, id int64, errSt
 	return args.Error(0)
 }
 
+func (m *MockOutboxRepository) DeletePublishedOlderThan(ctx context.Context, olderThan time.Duration) (int64, error) {
+	args := m.Called(ctx, olderThan)
+	return args.Get(0).(int64), args.Error(1)
+}
+
 // MockMessageSender мок для MessageSender
 type MockMessageSender struct {
 	mock.Mock

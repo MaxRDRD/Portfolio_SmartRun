@@ -4,6 +4,7 @@ import (
 	"SmartRun/internal/repository"
 	"context"
 	"fmt"
+	"time"
 )
 
 var _ repository.ProcessedEventRepository = (*ProcessedEventRepository)(nil)
@@ -42,4 +43,20 @@ func (p *ProcessedEventRepository) MarkProcessed(ctx context.Context, eventID in
 		return fmt.Errorf("processedEventRepo.MarkProcessed: %w", err)
 	}
 	return nil
+}
+
+// DeleteOlderThan удаляет старые записи дедупликации (Retention Policy)
+func (p *ProcessedEventRepository) DeleteOlderThan(ctx context.Context, olderThan time.Duration) (int64, error) {
+	cutoff := time.Now().UTC().Add(-olderThan)
+	query := `
+		DELETE FROM processed_events
+		WHERE processed_at < $1;
+	`
+
+	cmdTag, err := p.db.Exec(ctx, query, cutoff)
+	if err != nil {
+		return 0, fmt.Errorf("processedEventRepo.DeleteOlderThan: %w", err)
+	}
+
+	return cmdTag.RowsAffected(), nil
 }

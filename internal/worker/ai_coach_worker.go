@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 )
@@ -17,13 +18,18 @@ type AICoachWorker struct {
 	coach              llm.AICoach
 	dailyMetricService service.DailyMetricService
 	workoutService     service.WorkoutService
+	log                *slog.Logger
 }
 
-func NewAICoachWorker(coach llm.AICoach, dmService service.DailyMetricService, wService service.WorkoutService) *AICoachWorker {
+func NewAICoachWorker(coach llm.AICoach, dmService service.DailyMetricService, wService service.WorkoutService, log *slog.Logger) *AICoachWorker {
+	if log == nil {
+		log = slog.Default()
+	}
 	return &AICoachWorker{
 		coach:              coach,
 		dailyMetricService: dmService,
 		workoutService:     wService,
+		log:                log.With("component", "ai_coach_worker"),
 	}
 }
 
@@ -33,8 +39,8 @@ func (w *AICoachWorker) ProcessMessage(msg amqp.Delivery) error {
 		return fmt.Errorf("ProcessMessage: %w", err)
 	}
 
-	ctx := context.Background()
-	log := logger.FromContext(ctx)
+	ctx := logger.WithContext(context.Background(), w.log)
+	log := w.log
 	log.Info("AICoachWorker processing event", "user_id", event.UserID, "date", event.Date)
 
 	// 1. Получаем DailyMetric за этот день

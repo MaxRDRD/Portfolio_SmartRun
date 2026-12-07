@@ -366,7 +366,7 @@ func (s *passkeyService) FinishLogin(ctx context.Context, sessionID string, body
 			return fmt.Errorf("create session: %w", err)
 		}
 
-		accessToken, genErr = auth.GenerateAccessToken(user.ID, s.cfg.AccessTokenTTL)
+		accessToken, genErr = auth.GenerateAccessToken(user.ID, s.cfg.AccessTokenTTL, s.cfg.JWTSecret)
 		if genErr != nil {
 			return fmt.Errorf("generate access token: %w", genErr)
 		}

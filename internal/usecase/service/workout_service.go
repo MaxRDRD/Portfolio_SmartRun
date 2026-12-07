@@ -188,6 +188,7 @@ func (s *workoutService) Delete(ctx context.Context, id, userID int64) error {
 
 		if pubErr := s.publisher.PublishMetricsRecalculation(txCtx, broker.MetricsRecalculationEvent{UserID: userID, Date: deleteDate}); pubErr != nil {
 			logger.FromContext(ctx).Warn("workouts/delete: failed to publish metrics recalculation event", "error", pubErr)
+			return fmt.Errorf("Delete publish outbox: %w", pubErr)
 		}
 
 		return nil
@@ -267,6 +268,7 @@ func (s *workoutService) Update(ctx context.Context, userID, id int64, req dto.U
 		if !updatedWorkout.IsAnomalous {
 			if pubErr := s.publisher.PublishMetricsRecalculation(txCtx, broker.MetricsRecalculationEvent{UserID: userID, Date: workout.Date}); pubErr != nil {
 				logger.FromContext(ctx).Warn("workouts/update: failed to publish metrics recalculation event", "error", pubErr)
+				return fmt.Errorf("Update publish outbox: %w", pubErr)
 			}
 		}
 
@@ -274,6 +276,7 @@ func (s *workoutService) Update(ctx context.Context, userID, id int64, req dto.U
 		if oldDate != workout.Date {
 			if pubErr := s.publisher.PublishMetricsRecalculation(txCtx, broker.MetricsRecalculationEvent{UserID: userID, Date: oldDate}); pubErr != nil {
 				logger.FromContext(ctx).Warn("workouts/update: failed to publish metrics recalculation event for old date", "error", pubErr)
+				return fmt.Errorf("Update publish outbox old date: %w", pubErr)
 			}
 		}
 
@@ -368,6 +371,7 @@ func (s *workoutService) UploadFit(ctx context.Context, userID int64, fileData [
 					"workout_id", workout.ID,
 					"error", pubErr,
 				)
+				return fmt.Errorf("UploadFit publish outbox: %w", pubErr)
 			}
 		} else {
 			logger.FromContext(ctx).Info("workouts/upload-fit: skipped metrics recalculation due to anomalous workout", "workout_id", workout.ID)
@@ -388,12 +392,15 @@ func (s *workoutService) RecalculateDailyMetricsForDate(ctx context.Context, use
 	// Нормализуем дату (убираем время)
 	normalizedDate := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, date.Location())
 	dayEnd := normalizedDate.AddDate(0, 0, 1).Add(-time.Nanosecond)
+	// Берем 42-дневное окно для корректного расчета CTL (42д), ATL/Monotony/Strain (7д) и медианы HRV (14 тренировок)
+	windowStart := normalizedDate.AddDate(0, 0, -41)
 
-	// Получить все тренировки этого дня
 	filter := dto.WorkoutFilter{
-		UserID: userID,
-		From:   &normalizedDate,
-		To:     &dayEnd,
+		UserID:    userID,
+		From:      &windowStart,
+		To:        &dayEnd,
+		SortBy:    "date",
+		SortOrder: "desc",
 	}
 	workouts, err := s.workoutRepo.GetAllByUserID(ctx, filter)
 	if err != nil && !errors.Is(err, apperrors.ErrWorkoutNotFound) {
@@ -415,12 +422,8 @@ func (s *workoutService) RecalculateDailyMetricsForDate(ctx context.Context, use
 		}
 	}
 
-	// ===== ГЛАВНОЕ: используем calculate.CalculateDailyMetrics =====
-	// Это функция автоматически:
-	// - рассчитает CTL/ATL/TSB/Readiness на основе тренировок
-	// - если нет тренировок → streak=0 но сохранит sleep/bodyBattery
-	// - вычислит Monotony/Strain (вариативность и нагрузку)
-	dailyMetric := calculate.CalculateDailyMetrics(validWorkouts, previousMetrics)
+	// ===== ГЛАВНОЕ: используем calculate.CalculateDailyMetrics с явным targetDate =====
+	dailyMetric := calculate.CalculateDailyMetrics(validWorkouts, previousMetrics, normalizedDate)
 	dailyMetric.UserID = userID
 	dailyMetric.Date = normalizedDate
 
@@ -433,6 +436,12 @@ func (s *workoutService) RecalculateDailyMetricsForDate(ctx context.Context, use
 		// Сохраняем пользовательский ввод (не перезаписываем)
 		if existing.SleepScore > 0 && dailyMetric.SleepScore == 0 {
 			dailyMetric.SleepScore = existing.SleepScore
+		}
+		if existing.SleepHours > 0 && dailyMetric.SleepHours == 0 {
+			dailyMetric.SleepHours = existing.SleepHours
+		}
+		if existing.Steps > 0 && dailyMetric.Steps == 0 {
+			dailyMetric.Steps = existing.Steps
 		}
 		if existing.StressAvg > 0 && dailyMetric.StressAvg == 0 {
 			dailyMetric.StressAvg = existing.StressAvg

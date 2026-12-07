@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -26,6 +27,11 @@ func (m *MockProcessedEventRepository) HasProcessed(ctx context.Context, eventID
 func (m *MockProcessedEventRepository) MarkProcessed(ctx context.Context, eventID int64, consumerName string) error {
 	args := m.Called(ctx, eventID, consumerName)
 	return args.Error(0)
+}
+
+func (m *MockProcessedEventRepository) DeleteOlderThan(ctx context.Context, olderThan time.Duration) (int64, error) {
+	args := m.Called(ctx, olderThan)
+	return args.Get(0).(int64), args.Error(1)
 }
 
 // MockWorker мок для интерфейса Worker

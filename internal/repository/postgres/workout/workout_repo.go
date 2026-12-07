@@ -39,11 +39,11 @@ func (r *workoutRepository) Create(ctx context.Context, workout *model.Workouts)
             notes, shoes, vo2max_estimate, aerobic_training_effect,
 			anaerobic_training_effect, training_load, training_stress_score,
 			intensity_factor, avg_stress, sdrr_hrv, rmssd_hrv, time_in_hr_zone, recovery_time,
-			rpe, efficiency, primary_training_focus, elevation_loss, is_anomalous, anomaly_reason
+			rpe, feel, efficiency, primary_training_focus, elevation_loss, is_anomalous, anomaly_reason
         ) VALUES (
             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
 			$13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24,
-			$25, $26, $27, $28, $29, $30, $31
+			$25, $26, $27, $28, $29, $30, $31, $32
         )
         RETURNING id, created_at
     `
@@ -74,6 +74,7 @@ func (r *workoutRepository) Create(ctx context.Context, workout *model.Workouts)
 		toInt32Slice(workout.TimeInHrZone),
 		workout.RecoveryTime,
 		workout.RPE,
+		workout.Feel,
 		workout.Efficiency,
 		workout.PrimaryTrainingFocus,
 		workout.ElevationLoss,
@@ -213,11 +214,11 @@ func (r *workoutRepository) Update(ctx context.Context, workout *model.Workouts)
         aerobic_training_effect = $14, anaerobic_training_effect = $15,
 		training_load = $16, training_stress_score = $17,
 		intensity_factor = $18, avg_stress = $19, sdrr_hrv = $20, rmssd_hrv = $21,
-		time_in_hr_zone = $22, recovery_time = $23, rpe = $24,
-		efficiency = $25, primary_training_focus = $26,
-		vo2max_estimate = $27, elevation_loss = $28,
-		is_anomalous = $29, anomaly_reason = $30
-		WHERE id = $31 AND user_id = $32
+		time_in_hr_zone = $22, recovery_time = $23, rpe = $24, feel = $25,
+		efficiency = $26, primary_training_focus = $27,
+		vo2max_estimate = $28, elevation_loss = $29,
+		is_anomalous = $30, anomaly_reason = $31
+		WHERE id = $32 AND user_id = $33
     `
 	tag, err := db.Exec(ctx, sqlQuery,
 		workout.Distance,
@@ -244,6 +245,7 @@ func (r *workoutRepository) Update(ctx context.Context, workout *model.Workouts)
 		toInt32Slice(workout.TimeInHrZone),
 		workout.RecoveryTime,
 		workout.RPE,
+		workout.Feel,
 		workout.Efficiency,
 		workout.PrimaryTrainingFocus,
 		workout.VO2MaxEstimate,
@@ -254,7 +256,7 @@ func (r *workoutRepository) Update(ctx context.Context, workout *model.Workouts)
 		workout.UserID,
 	)
 	if err != nil {
-		return apperrors.ErrWorkoutUpdate
+		return fmt.Errorf("%w: %w", apperrors.ErrWorkoutUpdate, err)
 	}
 
 	if tag.RowsAffected() == 0 {

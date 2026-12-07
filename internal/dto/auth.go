@@ -49,8 +49,9 @@ type Enable2FAResponse struct {
 }
 
 type AuthResult struct {
-	AccessToken  string
-	RefreshToken string
-	ExpiresIn    int
-	User         *UserResponse
+	AccessToken     string
+	RefreshToken    string
+	Pending2FAToken string
+	ExpiresIn       int
+	User            *UserResponse
 }

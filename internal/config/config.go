@@ -48,6 +48,10 @@ type WebAuthnConfig struct {
 	RPOrigins     []string
 }
 
+type AIConfig struct {
+	GeminiModel string
+}
+
 type Config struct {
 	HTTP     HTTPConfig
 	Postgres PostgresConfig
@@ -56,6 +60,7 @@ type Config struct {
 	Redis    RedisConfig
 	RabbitMQ RabbitMQConfig
 	WebAuthn WebAuthnConfig
+	AI       AIConfig
 }
 
 type HTTPConfig struct {
@@ -157,6 +162,9 @@ func Load() (*Config, error) {
 				getEnv("WEBAUTHN_RP_ORIGINS", getEnv("APP_PUBLIC_URL", "http://localhost:3000")+",http://localhost:8080"),
 				",",
 			),
+		},
+		AI: AIConfig{
+			GeminiModel: getEnv("GEMINI_MODEL", "gemini-2.5-flash"),
 		},
 	}
 

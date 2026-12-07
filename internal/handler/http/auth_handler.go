@@ -111,7 +111,29 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Устанавливаем HttpOnly cookie с refresh-токеном
+	// Если TOTP включена: НЕ выдаём refresh/access токены, ставим только короткоживущий pending_2fa_token (защита от обхода 2FA через /refresh)
+	if totpEnabled {
+		h.deleteRefreshCookie(ctx, w)
+		http.SetCookie(w, &http.Cookie{
+			Name:     "pending_2fa_token",
+			Value:    res.Pending2FAToken,
+			Path:     "/",
+			MaxAge:   300, // 5 минут на ввод 2FA-кода
+			HttpOnly: true,
+			Secure:   os.Getenv("APP_ENV") == "production",
+			SameSite: http.SameSiteStrictMode,
+		})
+		log.Info("login: 2fa required", "user_id", res.User.ID)
+		response.SendJSON(w, http.StatusAccepted, dto.AuthResponse{
+			AccessToken: "",
+			ExpiresIn:   0,
+			Require2FA:  true,
+			Message:     "2FA required - call /verify-2fa with TOTP code",
+		})
+		return
+	}
+
+	// TOTP отключена — устанавливаем HttpOnly cookie с refresh-токеном и выдаём access token
 	http.SetCookie(w, &http.Cookie{
 		Name:     "refresh_token",
 		Value:    res.RefreshToken,
@@ -119,23 +141,9 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   60 * 60 * 24 * 30,                    // 30 дней
 		HttpOnly: true,                                 // ← обязательно!
 		Secure:   os.Getenv("APP_ENV") == "production", // только HTTPS если в prod - в dev false
-		SameSite: http.SameSiteStrictMode,              // или Lax — зависит от нужд
-		// Domain:   "example.com",           // если нужно
+		SameSite: http.SameSiteStrictMode,
 	})
 
-	// Если TOTP включена: НЕ выдаём access token, требуем проверку 2FA
-	if totpEnabled {
-		log.Info("login: 2fa required", "user_id", res.User.ID)
-		response.SendJSON(w, http.StatusAccepted, dto.AuthResponse{
-			AccessToken: "", // пусто!
-			ExpiresIn:   0,  // пусто!
-			Require2FA:  true,
-			Message:     "2FA required - call /verify-2fa with TOTP code",
-		})
-		return
-	}
-
-	// TOTP отключена - выдаём полный access token
 	log.Info("login: success", "user_id", res.User.ID)
 	response.SendJSON(w, http.StatusOK, dto.AuthResponse{
 		AccessToken: res.AccessToken,
@@ -260,11 +268,11 @@ func (h *UserHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Успешно → ставим новый refresh
+	// Успешно → ставим новый refresh с тем же Path="/", что и в Login/Register/Logout
 	http.SetCookie(w, &http.Cookie{
 		Name:     "refresh_token",
 		Value:    res.RefreshToken,
-		Path:     "/api",
+		Path:     "/",
 		MaxAge:   60 * 60 * 24 * 30,
 		HttpOnly: true,
 		Secure:   os.Getenv("APP_ENV") == "production",
@@ -351,23 +359,34 @@ func (h *UserHandler) Verify2FA(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	log := logger.FromContext(ctx)
 
-	// Требуем refresh token из cookie для идентификации (БЕЗ JWT requirement)
-	cookie, err := r.Cookie("refresh_token")
-	if err != nil || cookie.Value == "" {
-		log.Warn("verify2fa: refresh cookie required", "error", err)
-		response.SendUnauthorized(w, "refresh_token cookie required")
-		return
+	// Определяем userID:
+	// 1. Вход с 2FA -> короткоживущая кука pending_2fa_token (выданная в /login)
+	// 2. Активация 2FA из профиля -> активная сессия из refresh_token
+	var userID int64
+	if pendingCookie, pendingErr := r.Cookie("pending_2fa_token"); pendingErr == nil && pendingCookie.Value != "" {
+		uid, valErr := h.service.Validate2FAPendingToken(pendingCookie.Value)
+		if valErr != nil {
+			log.Warn("verify2fa: invalid pending 2fa token", "error", valErr)
+			response.SendUnauthorized(w, "invalid or expired 2fa session")
+			return
+		}
+		userID = uid
+	} else {
+		cookie, err := r.Cookie("refresh_token")
+		if err != nil || cookie.Value == "" {
+			log.Warn("verify2fa: 2fa cookie required", "error", err)
+			response.SendUnauthorized(w, "2fa verification cookie required")
+			return
+		}
+		refreshHash := auth.HashToken(cookie.Value)
+		session, err := h.service.GetSessionByHash(ctx, refreshHash)
+		if err != nil {
+			log.Info("invalid or expired session")
+			response.SendUnauthorized(w, "invalid or expired session")
+			return
+		}
+		userID = session.UserId
 	}
-
-	// Валидируем refresh token и получаем userID из сессии
-	refreshHash := auth.HashToken(cookie.Value)
-	session, err := h.service.GetSessionByHash(ctx, refreshHash)
-	if err != nil {
-		log.Info("invalid or expired session")
-		response.SendUnauthorized(w, "invalid or expired session")
-		return
-	}
-	userID := session.UserId
 
 	var req struct {
 		Code string `json:"code"`
@@ -375,7 +394,7 @@ func (h *UserHandler) Verify2FA(w http.ResponseWriter, r *http.Request) {
 
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
-	if err = dec.Decode(&req); err != nil {
+	if err := dec.Decode(&req); err != nil {
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
 			response.SendError(w, r, err)
@@ -414,7 +433,16 @@ func (h *UserHandler) Verify2FA(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Info("verify2fa: success", "user_id", userID)
 
-	// Ротация refresh (лучшая практика)
+	// Удаляем временную куку 2FA и выдаём полноценный refresh_token
+	http.SetCookie(w, &http.Cookie{
+		Name:     "pending_2fa_token",
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   os.Getenv("APP_ENV") == "production",
+		SameSite: http.SameSiteStrictMode,
+	})
 	http.SetCookie(w, &http.Cookie{
 		Name:     "refresh_token",
 		Value:    res.RefreshToken,
