@@ -61,6 +61,19 @@ services:
     command:
       ["-path", "/migrations", "-database", "postgres://smartrun:smartrun@db:5432/smartrun?sslmode=disable", "up"]
 
+  analytics:
+    build:
+      context: .
+    container_name: smartrun-portfolio-analytics
+    restart: unless-stopped
+    entrypoint: ["/app/smartrun-analytics"]
+    environment:
+      ANALYTICS_GRPC_PORT: "50051"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_OUTPUT: stdout
+    ports:
+      - "50051:50051"
+
   app:
     build:
       context: .
@@ -75,10 +88,13 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+      analytics:
+        condition: service_started
     environment:
       CONN_STRING: postgres://smartrun:smartrun@db:5432/smartrun?sslmode=disable
       REDIS_URL: redis://redis:6379
       RABBITMQ_URL: amqp://smartrun:smartrun@rabbitmq:5672/
+      ANALYTICS_GRPC_ADDR: analytics:50051
       JWT_SECRET: ${JWT_SECRET:-dev-only-super-secret-change-me}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8080}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}

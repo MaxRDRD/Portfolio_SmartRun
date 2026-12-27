@@ -3,6 +3,7 @@ package main
 import (
 	"SmartRun/cmd/server"
 	db "SmartRun/internal/DB"
+	grpcadapter "SmartRun/internal/adapter/grpc"
 	"SmartRun/internal/adapter/importer/fit"
 	"SmartRun/internal/adapter/llm"
 	"SmartRun/internal/broker"
@@ -11,6 +12,7 @@ import (
 	"SmartRun/internal/config"
 	myhttp "SmartRun/internal/handler/http"
 	"SmartRun/internal/logger"
+	"SmartRun/internal/ports/outgoing/importer"
 	"SmartRun/internal/repository/postgres"
 	workoutpostgres "SmartRun/internal/repository/postgres/workout"
 	"SmartRun/internal/usecase/service"
@@ -117,7 +119,19 @@ func run(ctx context.Context, log *slog.Logger, cfg *config.Config) error {
 
 	workoutRepo := workoutpostgres.NewWorkoutRepository(pool)
 	dailyMetricsRepo := postgres.NewDailyMetricRepository(pool)
-	parser := fit.NewMuktihariFitParser()
+	var parser importer.FitParser = fit.NewMuktihariFitParser()
+	if cfg.Analytics.GRPCAddr != "" {
+		analyticsClient, grpcErr := grpcadapter.NewAnalyticsClient(cfg.Analytics.GRPCAddr, log)
+		if grpcErr != nil {
+			log.Warn("analytics grpc unavailable, fallback to local fit parser", "addr", cfg.Analytics.GRPCAddr, "error", grpcErr)
+		} else {
+			defer func() {
+				_ = analyticsClient.Close()
+			}()
+			parser = analyticsClient
+			log.Info("analytics grpc client initialized", "addr", cfg.Analytics.GRPCAddr)
+		}
+	}
 	workoutService := service.NewWorkoutService(workoutRepo, dailyMetricsRepo, userRepo, parser, validator, txManager, publisher)
 	workoutHandler := myhttp.NewWorkoutHandler(workoutService)
 

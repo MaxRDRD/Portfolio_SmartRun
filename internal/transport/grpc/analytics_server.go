@@ -1,4 +1,4 @@
-package grpc
+package grpctransport
 
 import (
 	analyticsv1 "SmartRun/api/proto/analytics/v1"
@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	maxFitSize    = 5 << 20 // 5 МБ
-	riegelExp     = 1.06
+	maxFitSize = 5 << 20 // 5 МБ
+	riegelExp  = 1.06
 )
 
 var standardRaceDistancesKm = []float64{5.0, 10.0, 21.0975, 42.195}

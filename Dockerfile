@@ -10,7 +10,8 @@ COPY . .
 
 ARG TARGETOS=linux
 ARG TARGETARCH
-RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/smartrun ./cmd/app
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/smartrun ./cmd/app && \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/smartrun-analytics ./cmd/analytics
 
 FROM alpine:3.21
 
@@ -20,6 +21,7 @@ RUN apk add --no-cache ca-certificates tzdata && \
 WORKDIR /app
 
 COPY --from=builder /out/smartrun /app/smartrun
+COPY --from=builder /out/smartrun-analytics /app/smartrun-analytics
 COPY ui ./ui
 COPY migrations ./migrations
 
@@ -27,6 +29,6 @@ RUN chown -R appuser:appgroup /app
 
 USER appuser
 
-EXPOSE 8080
+EXPOSE 8080 50051
 
 ENTRYPOINT ["/app/smartrun"]

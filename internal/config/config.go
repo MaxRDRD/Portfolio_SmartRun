@@ -53,14 +53,15 @@ type AIConfig struct {
 }
 
 type Config struct {
-	HTTP     HTTPConfig
-	Postgres PostgresConfig
-	Logger   LoggerConfig
-	Auth     AuthConfig
-	Redis    RedisConfig
-	RabbitMQ RabbitMQConfig
-	WebAuthn WebAuthnConfig
-	AI       AIConfig
+	HTTP      HTTPConfig
+	Postgres  PostgresConfig
+	Logger    LoggerConfig
+	Auth      AuthConfig
+	Redis     RedisConfig
+	RabbitMQ  RabbitMQConfig
+	WebAuthn  WebAuthnConfig
+	AI        AIConfig
+	Analytics AnalyticsConfig
 }
 
 type HTTPConfig struct {
@@ -89,6 +90,11 @@ type PostgresConfig struct {
 	ConnStringOverride string
 	MaxConns           int32
 	MinConns           int32
+}
+
+type AnalyticsConfig struct {
+	GRPCPort string //дефолт "50051"
+	GRPCAddr string
 }
 
 // ConnString формирует строку подключения к PostgreSQL
@@ -165,6 +171,10 @@ func Load() (*Config, error) {
 		},
 		AI: AIConfig{
 			GeminiModel: getEnv("GEMINI_MODEL", "gemini-2.5-flash"),
+		},
+		Analytics: AnalyticsConfig{
+			GRPCPort: getEnv("ANALYTICS_GRPC_PORT", "50051"),
+			GRPCAddr: getEnv("ANALYTICS_GRPC_ADDR", ""),
 		},
 	}
 
